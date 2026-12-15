@@ -1,0 +1,99 @@
+{% extends "webapp/layout.html" %}
+{% block body %}
+<h1>How portfolio risk is estimated</h1>
+<p class="lede">We forecast how much each stock and fund may swing. This page explains how those forecasts are
+combined into one figure for a portfolio, how that step was tested, and where it can go wrong.</p>
+
+<h2 class="section">The short version</h2>
+<ol>
+  <li><strong>Each holding has a forecast.</strong> After every market close we log an estimate of how much each
+  covered stock and fund may move over the next week and the next month. Those forecasts are public, timestamped
+  and scored on the <a href="/scorecard/">scorecard</a>.</li>
+  <li><strong>Holdings are weighted by value.</strong> A holding that is 40% of the portfolio counts for more
+  than one that is 5%.</li>
+  <li><strong>We allow for how holdings move together.</strong> Two holdings that rise and fall together add
+  their swings. Two that move independently partly cancel out. We measure this (their correlation) from the
+  last {{ window }} trading days, about one year.</li>
+  <li><strong>The result is one estimate</strong> of the portfolio's typical move, shown in percent and dollars.</li>
+</ol>
+
+<h2 class="section">Why not just average the holdings?</h2>
+<p>A weighted average of each holding's volatility assumes everything moves in lockstep. Real holdings do not,
+so the average overstates the swings of a mixed portfolio. The standard formula adds up every pair of holdings:
+weight × weight × swing × swing × correlation. When all correlations are 1 it gives the simple average; when
+holdings are less related it gives a lower number. We show both: the estimate, and the "everything moves
+together" figure next to it.</p>
+<p>Measured correlations are noisy, and the noise tends to make a group of holdings look better diversified than
+it is. So each measured correlation is pulled {{ (shrink * 100) | round | int }}% of the way towards the average
+correlation of all pairs, a standard correction called shrinkage. In our own test it made almost no
+difference either way; we keep it as a precaution.</p>
+
+<h2 class="section">The risk score</h2>
+<p>The score runs from 0 to 100 on a fixed scale based on the estimated one-week swing, converted to a yearly
+figure the way volatility is usually quoted. The scale never changes with market conditions and is the same for
+every user, so a higher score always means a larger estimated swing. A score is a description of estimated
+swings. It is not a judgement of whether a portfolio is good or bad.</p>
+<table>
+  <thead><tr><th scope="col">Label</th><th scope="col">Estimated yearly volatility</th></tr></thead>
+  <tbody>
+  {% set ns = namespace(prev=0) %}
+  {% for bound, label in levels %}
+  <tr><th scope="row">{{ label }}</th><td>{% if loop.last %}{{ (ns.prev * 100) | int }}% or more{% else %}{{ (ns.prev * 100) | int }}% to {{ (bound * 100) | int }}%{% endif %}</td></tr>
+  {% set ns.prev = bound %}
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2 class="section">How it was tested</h2>
+{% if check %}
+<p>The scorecard tests forecasts for single stocks and funds. To test the combining step, we went back through
+history. On each test date we used only what was known that day, built {{ check.per_size * (check.sizes | length) }}
+random portfolios of {{ check.sizes[:-1] | join(', ') }} or {{ check.sizes[-1] }} holdings, and compared the estimate with what each portfolio
+actually did next. Test dates do not overlap.</p>
+{% for h, r in check.results.items() %}
+{% set a = r.methods[app_key] %}{% set t = r.methods['together'] %}{% set u = r.methods['unrelated'] %}
+<table>
+  <caption>{{ labels[h] }}: {{ r.n_portfolios | int }} random portfolios on {{ r.n_dates }} dates,
+  {{ r.first | date }} to {{ r.last | date }}</caption>
+  <thead><tr><th scope="col">Way of combining</th><th scope="col">Real moves inside the 90% range (target 90%)</th>
+    <th scope="col">Worst year</th><th scope="col">Real swings vs estimate</th></tr></thead>
+  <tbody>
+    <tr class="headline"><th scope="row">Ours: measured correlation with shrinkage</th><td>{{ a.coverage90_calibrated | pct }}</td>
+      <td>{{ a.coverage90_worst_year }}%</td><td>{{ a.realized_over_forecast_var | num(2) }}×</td></tr>
+    <tr><th scope="row">Simple average (everything moves together)</th><td>{{ t.coverage90_calibrated | pct }}</td>
+      <td>{{ t.coverage90_worst_year }}%</td><td>{{ t.realized_over_forecast_var | num(2) }}×</td></tr>
+    <tr><th scope="row">Ignore correlation (holdings unrelated)</th><td>{{ u.coverage90_calibrated | pct }}</td>
+      <td>{{ u.coverage90_worst_year }}%</td><td>{{ u.realized_over_forecast_var | num(2) }}×</td></tr>
+  </tbody>
+</table>
+{% endfor %}
+<p class="small">"Real swings vs estimate" compares the average size of real swings (variance) with the average
+estimate: 1.00× is exact, above 1 means swings were larger than estimated. "Worst year" is the calendar year in
+which the fewest real moves landed inside the range.</p>
+{% else %}
+<p>The backtest of the combining step has not been published yet.</p>
+{% endif %}
+
+<h2 class="section">Where it can go wrong</h2>
+<ul>
+  <li><strong>It has no live track record yet.</strong> The single-holding forecasts are scored in public. The
+  portfolio figure has only been checked in the backtest above, on random portfolios. Real portfolios are often
+  more concentrated in a few sectors than random ones.</li>
+  <li><strong>Correlations change, and rise in a crisis.</strong> In sell-offs most investments fall together,
+  so the benefit of spreading money around can shrink just when swings are largest. Past years in the table
+  above show how far results fell short in the worst year.</li>
+  <li><strong>Ranges are not worst cases.</strong> A 90% range is expected to be missed about one time in ten.
+  The width of portfolio ranges is borrowed from how single holdings behaved around their forecasts.</li>
+  <li><strong>The estimate is about size, not direction.</strong> Nothing here predicts which way prices
+  will move, and no model can reliably predict the market.</li>
+  <li><strong>Simplifications.</strong> Holdings are assumed to stay at today's weights for the forecast period.
+  Only covered stocks and funds and cash are included: no options, short positions, borrowed money, crypto or
+  funds outside our list. Cash is treated as not moving.</li>
+  <li><strong>Data.</strong> Prices currently come from a free feed with known gaps for delisted companies.</li>
+</ul>
+
+<h2 class="section">The same method for everyone</h2>
+<p>Every account, on every plan, gets the same forecasts and the same formula. Plans differ only in the number
+of portfolios, how often they refresh (weekly or daily) and which views are shown. Nothing on this site is
+personal advice, and nothing here is a recommendation about any investment.</p>
+{% endblock %}

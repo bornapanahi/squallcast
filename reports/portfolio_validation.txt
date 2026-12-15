@@ -1,0 +1,21 @@
+Portfolio risk method: walk-forward check on random portfolios
+
+== horizon 5 trading days: 113,760 portfolios on 948 non-overlapping dates, 2008-02-07 to 2026-12-03 ==
+method                 QLIKE  vs together      t  real/fcst var  cov90 cal  cov90 normal  worst year
+corr_shrink_0.0        0.422       -37.0%   -8.6           1.06      90.6%         92.0%  2022: 82.5
+corr_shrink_0.2        0.421       -37.1%   -8.7           1.07      90.6%         92.1%  2022: 82.6
+corr_shrink_0.4        0.421       -37.1%   -8.7           1.07      90.7%         92.1%  2022: 82.5
+together               0.669         0.0%                  0.55      97.4%         97.9%  2008: 92.9
+unrelated              1.783       166.6%    7.4           3.06      67.2%         69.5%  2022: 53.3
+
+== horizon 21 trading days: 26,880 portfolios on 224 non-overlapping dates, 2008-04-03 to 2026-11-12 ==
+method                 QLIKE  vs together      t  real/fcst var  cov90 cal  cov90 normal  worst year
+corr_shrink_0.0        0.308       -43.7%   -4.4           0.97      91.7%         94.3%  2008: 79.3
+corr_shrink_0.2        0.307       -43.8%   -4.4           0.97      91.8%         94.3%  2008: 79.2
+corr_shrink_0.4        0.308       -43.7%   -4.4           0.97      91.8%         94.3%  2008: 79.3
+together               0.547         0.0%                  0.50      98.2%         98.8%  2020: 90.8
+unrelated              1.672       205.9%    3.8           2.79      67.2%         71.2%  2010: 49.2
+
+QLIKE: lower is better. 'real/fcst var' near 1.00 means the size of swings was about right;
+above 1 means risk was under-estimated. 'cov90' is how often the real move landed inside the
+90% range (target 90): 'cal' uses the same calibrated width as single tickers, 'normal' uses 1.645 sigma.
