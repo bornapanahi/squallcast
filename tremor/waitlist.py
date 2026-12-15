@@ -12,19 +12,22 @@ How it works (this is called "double opt-in"):
    completely; we do not keep a copy.
 
 Pending signups that are never confirmed are deleted after PENDING_DAYS days.
-Storage is a small SQLite file (config.WAITLIST_DB), separate from the ledger.
+Storage is a small SQLite file (config.WAITLIST_DB), separate from the ledger, or
+any database SQLAlchemy speaks (for example Postgres) when TREMOR_WAITLIST_DB_URL is set.
 """
 from __future__ import annotations
 
 import csv
+import os
 import re
 import secrets
-import sqlite3
 import sys
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+import sqlalchemy as sa
 
 from . import config
 
@@ -48,7 +51,7 @@ CREATE TABLE IF NOT EXISTS signups (
     created_at       TEXT NOT NULL,
     confirm_sent_at  TEXT,
     confirmed_at     TEXT
-);
+)
 """
 
 # Deliberately simple: one @, something before it, a dotted domain after it, no spaces.
@@ -68,18 +71,74 @@ def _parse(s: str) -> datetime:
     return datetime.strptime(s, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
 
+def db_url() -> str:
+    return config.sqlalchemy_url(os.environ.get("TREMOR_WAITLIST_DB_URL") or f"sqlite:///{config.WAITLIST_DB}")
+
+
+_engines: dict[str, sa.Engine] = {}
+
+
+def _engine(url: str) -> sa.Engine:
+    if url not in _engines:
+        if url.startswith("sqlite:///"):
+            Path(url[len("sqlite:///"):]).parent.mkdir(parents=True, exist_ok=True)
+        eng = sa.create_engine(url, pool_pre_ping=True)
+        with eng.begin() as c:
+            c.execute(sa.text(SCHEMA))
+        _engines[url] = eng
+    return _engines[url]
+
+
+class Row(tuple):
+    """A result row readable both by position (row[0]) and by name (row["email"])."""
+
+    def __new__(cls, values, keys):
+        r = super().__new__(cls, values)
+        r._keys = {k: i for i, k in enumerate(keys)}
+        return r
+
+    def __getitem__(self, k):
+        return super().__getitem__(self._keys[k] if isinstance(k, str) else k)
+
+    def keys(self):
+        return list(self._keys)
+
+
+class Result:
+    def __init__(self, res):
+        self.rowcount = res.rowcount
+        self._rows = [Row(tuple(r), list(res.keys())) for r in res] if res.returns_rows else []
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        return list(self._rows)
+
+
+class Connection:
+    """A small wrapper so the queries below read like plain SQL with ? placeholders,
+    whichever database is behind them."""
+
+    def __init__(self, con: sa.Connection):
+        self._con = con
+
+    def execute(self, sql: str, params: tuple = ()) -> Result:
+        parts = sql.split("?")
+        if len(parts) - 1 != len(params):
+            raise ValueError("placeholder count does not match the parameters")
+        text = "".join(p + (f":p{i}" if i < len(params) else "") for i, p in enumerate(parts))
+        return Result(self._con.execute(sa.text(text), {f"p{i}": v for i, v in enumerate(params)}))
+
+
 @contextmanager
-def connect(path: Path | None = None):
-    path = Path(path or config.WAITLIST_DB)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path)
-    con.row_factory = sqlite3.Row
-    con.executescript(SCHEMA)
-    try:
-        yield con
-        con.commit()
-    finally:
-        con.close()
+def connect(url: str | None = None):
+    """A transaction on the waitlist database: committed on success, rolled back on error."""
+    url = url or db_url()
+    if "://" not in url:                          # a plain file path
+        url = f"sqlite:///{url}"
+    with _engine(url).begin() as con:
+        yield Connection(con)
 
 
 def normalize_email(raw: str | None) -> str | None:
@@ -103,12 +162,12 @@ class Signup:
         return self.outcome not in ("invalid", "no_consent")
 
 
-def purge_stale(con: sqlite3.Connection, now: datetime) -> int:
+def purge_stale(con: Connection, now: datetime) -> int:
     cutoff = _iso(now - timedelta(days=PENDING_DAYS))
     return con.execute("DELETE FROM signups WHERE status = 'pending' AND created_at < ?", (cutoff,)).rowcount
 
 
-def signup(con: sqlite3.Connection, raw_email: str | None, consent: bool, source: str = "",
+def signup(con: Connection, raw_email: str | None, consent: bool, source: str = "",
            now: datetime | None = None) -> Signup:
     """Record a signup. The caller sends the confirmation email when the outcome is
     'send_confirmation'. Whatever the outcome, the visitor sees the same message, so
@@ -136,7 +195,7 @@ def signup(con: sqlite3.Connection, raw_email: str | None, consent: bool, source
     return Signup("send_confirmation", email, token)
 
 
-def confirm(con: sqlite3.Connection, token: str | None, now: datetime | None = None) -> bool:
+def confirm(con: Connection, token: str | None, now: datetime | None = None) -> bool:
     """Mark the signup with this token as confirmed. Clicking twice is fine."""
     if not token:
         return False
@@ -150,21 +209,21 @@ def confirm(con: sqlite3.Connection, token: str | None, now: datetime | None = N
     return True
 
 
-def unsubscribe(con: sqlite3.Connection, token: str | None) -> bool:
+def unsubscribe(con: Connection, token: str | None) -> bool:
     """Delete the address with this token. Returns False if it was already gone."""
     if not token:
         return False
     return con.execute("DELETE FROM signups WHERE token = ?", (token,)).rowcount > 0
 
 
-def stats(con: sqlite3.Connection) -> dict:
+def stats(con: Connection) -> dict:
     rows = con.execute("SELECT status, COUNT(*) FROM signups GROUP BY status").fetchall()
     out = {"pending": 0, "confirmed": 0}
     out.update({s: n for s, n in rows})
     return out
 
 
-def confirmed(con: sqlite3.Connection) -> list[sqlite3.Row]:
+def confirmed(con: Connection) -> list[Row]:
     return con.execute("SELECT email, token, confirmed_at FROM signups WHERE status = 'confirmed' "
                        "ORDER BY confirmed_at").fetchall()
 

@@ -5,6 +5,7 @@ python-multipart
 httpx
 sqlalchemy
 argon2-cffi
+psycopg[binary]   # Postgres driver, used when TREMOR_APP_DB_URL / TREMOR_WAITLIST_DB_URL point at Postgres
 # forecasting engine and scorecard
 numpy
 pandas
