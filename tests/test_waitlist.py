@@ -227,5 +227,5 @@ def test_name_lives_in_one_setting(env, monkeypatch):
     monkeypatch.setattr(config, "SITE_NAME", "Quakemeter")
     site.build()
     home = (config.SITE_DIR / "index.html").read_text()
-    assert "Quakemeter" in home and "Tremor" not in home
+    assert "Quakemeter" in home and "Squallcast" not in home
     assert "Quakemeter" in waitlist.consent_text()

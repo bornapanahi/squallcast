@@ -38,7 +38,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TREMOR_SITE_URL: ${{ vars.TREMOR_SITE_URL || 'https://example.com' }}
-      TREMOR_SITE_NAME: ${{ vars.TREMOR_SITE_NAME || 'Tremor' }}
+      TREMOR_SITE_NAME: ${{ vars.TREMOR_SITE_NAME || 'Squallcast' }}
     steps:
       - uses: actions/checkout@v5
 

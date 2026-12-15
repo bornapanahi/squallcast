@@ -29,7 +29,7 @@ def months(days: int) -> str:
     m = round(days / 21)
     return f"about {m} months" if m < 18 else f"about {days / 252:.1f} years"
 MODEL_LABELS = {
-    "blend": "Tremor blend (headline)",
+    "blend": "Headline blend",
     "garch": "GARCH(1,1) (standard benchmark)",
     "naive": "Naive: last 21 days repeat",
     "har": "HAR regression (learned)",

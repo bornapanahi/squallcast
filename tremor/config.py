@@ -34,8 +34,9 @@ SITE_DIR = Path(_os.environ.get("TREMOR_SITE_DIR", ROOT / "site_build"))
 # commercial use; swap in a licensed feed before launch (see tremor/sources.py).
 PRICE_SOURCE = _os.environ.get("TREMOR_PRICE_SOURCE", "yahoo")
 
-# Public site. The final product name is undecided, so it is set in one place.
-SITE_NAME = _os.environ.get("TREMOR_SITE_NAME", "Tremor")
+# Public site. The product name is set in one place. How it is described: "risk weather"
+# for a portfolio (how rough the ride may get), never "we forecast the market".
+SITE_NAME = _os.environ.get("TREMOR_SITE_NAME", "Squallcast")
 SITE_URL = _os.environ.get("TREMOR_SITE_URL", "https://example.com").rstrip("/")
 
 MARKET_TZ = "America/New_York"
