@@ -9,11 +9,13 @@ Code: `tremor/webapp/`. Pages: `tremor/templates/webapp/`. Tests: `tests/test_we
 pip install -r requirements.txt
 python -m tremor.ingest                 # prices (about 5 minutes the first time)
 python -m tremor.webapp.riskmodel       # correlations and latest prices -> data/riskmodel.npz
-python -m tremor.site                   # the public scorecard pages
+python -m tremor.site                   # the public pages: home, scorecard, about, privacy
 TREMOR_DEV=1 TREMOR_SIGNUP=open uvicorn tremor.webapp.server:app --port 8000
 ```
 
-Open http://localhost:8000/market/ and http://localhost:8000/account/signup/. The app needs a forecast
+Open http://localhost:8000/market/ and http://localhost:8000/account/signup/. The same server also
+answers the home page, the scorecard and the waitlist form (`tremor/web.py`), so one process runs
+the whole product. The app needs a forecast
 ledger at `data/ledger.sqlite` (restore one with `python -m tremor.backup restore`).
 
 `TREMOR_DEV=1` is for your own computer only: it lets sign-in cookies work without HTTPS.

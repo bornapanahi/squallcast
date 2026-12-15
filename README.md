@@ -111,10 +111,13 @@ the name and domain are chosen. Verdicts stay at "too early to judge" until 60 t
 
 ```bash
 python -m tremor.site                        # builds /, /about/, /privacy/ and the scorecard
-uvicorn tremor.web:app --port 8000           # preview at http://localhost:8000/ (form works)
+TREMOR_DEV=1 uvicorn tremor.webapp.server:app --port 8000   # the whole site at http://localhost:8000/
 python -m tremor.waitlist stats              # pending and confirmed signups
 python -m tremor.waitlist export list.csv    # confirmed addresses with their unsubscribe links
 ```
+
+**One server.** `tremor.webapp.server:app` serves everything: the static pages, the waitlist routes
+in `tremor/web.py` and the signed-in app. Every public page has a Sign in link in its header.
 
 **Pages.** `/` (what the product does, the signup form, a link to the scorecard), `/about/` (who
 builds it and how it's tested) and `/privacy/`. Each has its own title, description, canonical link
