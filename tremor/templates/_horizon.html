@@ -1,10 +1,11 @@
 {# one horizon's live results; expects `hs` #}
+{% from "_viz.html" import calibration %}
 <section class="horizon" id="h{{ hs.horizon }}">
   <h2>{{ hs.label }}</h2>
   {% if hs.models %}
   {% set head = hs.models | selectattr('model', 'equalto', headline) | first %}
   <div class="stats">
-    <div class="stat"><span class="big">{{ head.coverage | pct }}</span><span>of real moves landed inside our 90% range</span></div>
+    <div class="stat"><span class="big">{{ head.coverage | pct }}</span>{{ calibration(head.coverage) }}<span>of real moves landed inside our 90% range</span></div>
     <div class="stat"><span class="big">{{ hs.n_days | int }}</span><span>trading days scored ({{ hs.first | date }} to {{ hs.last | date }})</span></div>
     <div class="stat"><span class="big">{{ hs.n_forecasts | int }}</span><span>forecasts scored per model</span></div>
   </div>
@@ -14,7 +15,7 @@
   {% endfor %}
   </ul>
   {% if hs.models %}
-  <table>
+  <div class="table-wrap"><table>
     <caption>All models, scored on the same {{ hs.n_forecasts | int }} forecasts</caption>
     <thead><tr><th scope="col">Model</th><th scope="col">Inside 90% range</th><th scope="col">Rough uncertainty</th>
       <th scope="col">Forecast error (QLIKE)</th><th scope="col">vs GARCH</th></tr></thead>
@@ -29,15 +30,15 @@
       </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <p class="small">Lower forecast error is better. A negative "vs GARCH" number means lower error than the benchmark.</p>
   {% endif %}
   <p class="small">{{ hs.n_pending | int }} {{ horizon_short[hs.horizon] }} forecasts are waiting for their window to close.
   {% if hs.n_no_data %}{{ hs.n_no_data | int }} could not be scored because prices were missing (for example a delisting); they are listed in the raw data, not dropped.{% endif %}</p>
   {% if hs.monthly %}
   <details><summary>Month by month</summary>
-  <table><thead><tr><th scope="col">Month (forecast made)</th><th scope="col">Inside 90% range</th><th scope="col">Forecasts</th></tr></thead>
-  <tbody>{% for r in hs.monthly %}<tr><td>{{ r.month }}</td><td>{{ r.coverage | pct }}</td><td>{{ r.n | int }}</td></tr>{% endfor %}</tbody></table>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Month (forecast made)</th><th scope="col">Inside 90% range</th><th scope="col">Forecasts</th></tr></thead>
+  <tbody>{% for r in hs.monthly %}<tr><td>{{ r.month }}</td><td>{{ r.coverage | pct }}</td><td>{{ r.n | int }}</td></tr>{% endfor %}</tbody></table></div>
   </details>
   {% endif %}
 </section>
