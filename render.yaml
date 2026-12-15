@@ -15,7 +15,7 @@ services:
       - key: TREMOR_SIGNUP
         value: invite
       - key: TREMOR_BUNDLE_REPO
-        value: bornapanahi/tremor
+        value: bornapanahi/squallcast
       # Asked for once, when the Blueprint is created. Never stored in the repository.
       - key: TREMOR_SITE_URL          # https://<service name>.onrender.com
         sync: false

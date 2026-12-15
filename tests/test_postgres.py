@@ -18,7 +18,7 @@ from tremor.webapp import settings, store
 
 from test_webapp import PASSWORD, WEEK1, add_run, fake_prices, make_portfolio, signup
 
-PG = os.environ.get("TREMOR_TEST_DATABASE_URL", "")
+PG = config.sqlalchemy_url(os.environ.get("TREMOR_TEST_DATABASE_URL", ""))
 pytestmark = pytest.mark.skipif(not PG.startswith("postgresql"), reason="no test Postgres configured")
 
 

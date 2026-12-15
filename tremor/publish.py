@@ -318,7 +318,7 @@ def _fetch_newest_bundle(dest: Path) -> str | None:
         return None
     h = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json",
          "X-GitHub-Api-Version": "2022-11-28"}
-    r = httpx.get(f"https://api.github.com/repos/{repo}/releases/tags/{BUNDLE_TAG}", headers=h, timeout=60)
+    r = httpx.get(f"https://api.github.com/repos/{repo}/releases/tags/{BUNDLE_TAG}", headers=h, timeout=60, follow_redirects=True)
     r.raise_for_status()
     assets = sorted((a for a in r.json()["assets"] if a["name"].startswith("live-")), key=lambda a: a["name"])
     if not assets:
