@@ -12,6 +12,7 @@
 </script>
 {% endblock %}
 {% block content %}
+{% from "_viz.html" import range_bar, sg %}
 <h1>Our forecast scorecard</h1>
 <p class="lede">We forecast how much stocks and funds are likely to swing, not which way. Every forecast is
 logged with a timestamp before the next market open, then checked once the real result is in.
@@ -29,17 +30,23 @@ Good results and bad results stay here.</p>
 <section class="snapshot">
   <h2>Latest forecast, made at the close of {{ snapshot.as_of | date }}</h2>
   <p>There is an estimated 90% chance that each fund's price change over the period lands inside this range.
-  About one time in ten, it will not.</p>
-  <table>
+  About one time in ten, it will not. The bars in each column share one scale, centred on no change.</p>
+  <div class="table-wrap"><table>
     <thead><tr><th scope="col">Fund</th><th scope="col">Next week</th><th scope="col">Next month</th></tr></thead>
     <tbody>
+    {% set ns = namespace(m5=0, m21=0) %}
+    {% for r in snapshot.rows %}
+      {% if r[5] %}{% set ns.m5 = [ns.m5, r[5].hi, 0 - r[5].lo] | max %}{% endif %}
+      {% if r[21] %}{% set ns.m21 = [ns.m21, r[21].hi, 0 - r[21].lo] | max %}{% endif %}
+    {% endfor %}
     {% for r in snapshot.rows %}
       <tr><th scope="row">{{ r.ticker }}</th>
-        <td>{% if r[5] %}{{ r[5].lo | pct(1, True) }} to {{ r[5].hi | pct(1, True) }}{% else %}n/a{% endif %}</td>
-        <td>{% if r[21] %}{{ r[21].lo | pct(1, True) }} to {{ r[21].hi | pct(1, True) }}{% else %}n/a{% endif %}</td></tr>
+        {% for h, m in ((5, ns.m5), (21, ns.m21)) %}
+        <td>{% if r[h] %}<div class="range-cell">{{ range_bar(r[h].lo, r[h].hi, m, compact=True) }}<span>{{ r[h].lo | pct(1, True) }} to {{ r[h].hi | pct(1, True) }}</span></div>{% else %}n/a{% endif %}</td>
+        {% endfor %}</tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <p class="small"><a href="/scorecard/log/{{ snapshot.as_of }}/">See all forecasts from that day</a></p>
 </section>
 {% endif %}

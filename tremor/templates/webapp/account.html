@@ -6,7 +6,7 @@
 <h2 class="section">Plans</h2>
 <p>Every plan uses exactly the same forecasts and the same method. Plans differ only in how many portfolios
 you can track, how often they refresh and which views are shown.</p>
-<table>
+<div class="table-wrap"><table>
   <thead><tr><th scope="col"></th>{% for p in plans.values() %}<th scope="col">{{ p.label }}{% if p.key == plan.key %} (yours){% endif %}</th>{% endfor %}</tr></thead>
   <tbody>
     <tr><th scope="row">Portfolios</th>{% for p in plans.values() %}<td>{{ p.max_portfolios }}</td>{% endfor %}</tr>
@@ -17,7 +17,7 @@ you can track, how often they refresh and which views are shown.</p>
     <tr><th scope="row">History and CSV download</th>{% for p in plans.values() %}<td>{{ 'Yes' if p.history else 'No' }}</td>{% endfor %}</tr>
     <tr><th scope="row">Notices when the estimate changes</th>{% for p in plans.values() %}<td>{{ 'Yes' if p.alerts else 'No' }}</td>{% endfor %}</tr>
   </tbody>
-</table>
+</table></div>
 {% if plan.key == 'free' %}<p class="small">Pro is not on sale yet.</p>{% endif %}
 
 <h2 class="section">Change password</h2>

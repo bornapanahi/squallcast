@@ -4,7 +4,7 @@
 <p class="lede">Every daily run, newest first: when it was written, the market open it had to beat, and its
 fingerprint. Integrity check: <strong>{{ 'verified' if chain_ok else 'FAILED' }}</strong> ({{ chain_msg }}).</p>
 {% if runs | length == 0 %}<p>No runs yet.</p>{% else %}
-<table class="log">
+<div class="table-wrap"><table class="log">
   <thead><tr><th scope="col">Market close</th><th scope="col">Written</th><th scope="col">Deadline</th>
     <th scope="col">On time?</th><th scope="col">Forecasts</th><th scope="col">Fingerprint (SHA-256)</th></tr></thead>
   <tbody>
@@ -14,7 +14,7 @@ fingerprint. Integrity check: <strong>{{ 'verified' if chain_ok else 'FAILED' }}
       <td>{{ r.n_forecasts | int }}</td><td><code title="{{ r.run_hash }}">{{ r.run_hash[:16] }}&hellip;</code></td></tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endif %}
 <p class="small">How to check a fingerprint: see <a href="/scorecard/methodology/">How it works</a> and download
 <a href="/scorecard/data/runs.csv">runs.csv</a> and <a href="/scorecard/data/forecasts.csv">forecasts.csv</a>.</p>

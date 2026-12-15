@@ -6,7 +6,7 @@
 Fingerprint <code>{{ run.run_hash }}</code>.</p>
 <p>Each range is the band the price change is estimated to land inside with 90% probability. Results appear
 once each period has ended. A miss is expected about one time in ten.</p>
-<table class="day">
+<div class="table-wrap"><table class="day">
   <thead><tr><th scope="col">Ticker</th><th scope="col">Name</th>
     <th scope="col">Next week: 90% range</th><th scope="col">Real move</th>
     <th scope="col">Next month: 90% range</th><th scope="col">Real move</th></tr></thead>
@@ -23,5 +23,5 @@ once each period has ended. A miss is expected about one time in ten.</p>
     </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endblock %}

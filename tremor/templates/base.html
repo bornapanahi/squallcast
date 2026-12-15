@@ -14,12 +14,23 @@
 <meta property="og:description" content="{{ page.description }}">
 <meta property="og:url" content="{{ page.url }}">
 <meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#f3f6f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1920" media="(prefers-color-scheme: dark)">
+<link rel="preload" href="/static/fonts/public-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/static/style.css">
 {% block head %}{% endblock %}
 </head>
 <body>
+<a class="skip" href="#content">Skip to content</a>
 <header class="site">
-  <a class="brand" href="/">{{ site_name }}</a>
+  <a class="brand" href="/" aria-label="{{ site_name }} home">
+    <svg viewBox="0 0 28 28" fill="none" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+      <path class="m1" d="M3 6.5c3.6 0 3.6-1.5 7.3-1.5s3.6 1.5 7.3 1.5 3.6-1.5 7.3-1.5"/>
+      <path class="m2" d="M3 14c3.6 0 3.6-3.5 7.3-3.5s3.6 3.5 7.3 3.5 3.6-3.5 7.3-3.5"/>
+      <path class="m3" d="M3 23c3.6 0 3.6-6.5 7.3-6.5s3.6 6.5 7.3 6.5 3.6-6.5 7.3-6.5"/>
+    </svg>
+    <span>{{ site_name }}</span>
+  </a>
   <nav aria-label="Main">
     <a href="/scorecard/"{% if page.path == '/scorecard/' %} aria-current="page"{% endif %}>Scorecard</a>
     <a href="/scorecard/methodology/"{% if page.path == '/scorecard/methodology/' %} aria-current="page"{% endif %}>How it works</a>
@@ -29,20 +40,22 @@
   </nav>
   {% if page.path != '/' %}<a class="cta-link" href="/#join">Join the waitlist</a>{% endif %}
 </header>
-<main>
+<main id="content">
 {% block content %}{% endblock %}
 </main>
 <footer class="site">
-  <p><strong>Important:</strong> these are statistical estimates of how much prices may move, not predictions
-  of which way they will move. They are not investment advice and not a recommendation to buy, sell or hold
-  anything. Every visitor sees the same numbers, made the same way. Ranges are missed about one time in ten
-  by design, and more often during market shocks. Past accuracy does not guarantee future accuracy.</p>
+  <p class="disclaimer"><strong>Statistical estimates, not advice.</strong> These figures estimate how much prices
+  may move, not which way. They are not investment advice and not a recommendation to buy, sell or hold anything.
+  Every visitor sees the same numbers, made the same way. Ranges are missed about one time in ten by design, and
+  more often during market shocks. Past accuracy does not guarantee future accuracy.</p>
   {% if data_source is defined %}
   <p>Price data: {{ data_source }}{% if data_source == 'yahoo' %} (Yahoo Finance, free and unofficial){% endif %}.
   Page built {{ updated | ts }}.</p>
   {% endif %}
-  <p><a href="/">Home</a> · <a href="/scorecard/">Scorecard</a> · <a href="/about/">About</a> ·
-  <a href="/privacy/">Privacy</a>{% if contact_email %} · <a href="mailto:{{ contact_email }}">Contact</a>{% endif %}</p>
+  <nav aria-label="Footer">
+    <a href="/">Home</a><a href="/scorecard/">Scorecard</a><a href="/about/">About</a><a href="/privacy/">Privacy</a>
+    {% if contact_email %}<a href="mailto:{{ contact_email }}">Contact</a>{% endif %}
+  </nav>
 </footer>
 </body>
 </html>

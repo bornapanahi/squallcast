@@ -1,0 +1,71 @@
+{# Small charts drawn as inline SVG. No JavaScript and no inline styles, so pages stay fast
+   and work under the strict Content-Security-Policy. Sizes use percentages, so each chart
+   stretches to its container while the text inside stays a readable size. #}
+
+{# Maps a level word to its step on the six-step risk scale (see webapp/risk.py LEVELS). #}
+{% set LEVEL_STEP = {"Very low": 1, "Low": 2, "Moderate": 3, "Elevated": 4, "High": 5, "Very high": 6} %}
+
+{# Signed percent with a true minus sign, e.g. +4.2% or −3.9%. Works in both page builders. #}
+{% macro sg(x) %}{{ ('%+.1f' | format(x)) | replace('-', '−') }}%{% endmacro %}
+
+{% macro level_chip(level) -%}
+<span class="lv lv-{{ LEVEL_STEP.get(level | capitalize, 0) }}">{{ level | capitalize }}</span>
+{%- endmacro %}
+
+{# The 0-100 risk score on the six-band scale. Band edges are the scores where each level
+   starts: the annual volatility bounds in webapp/risk.py LEVELS (6%, 11%, 18%, 28%, 45%)
+   put through the same fixed log scale, which gives 20, 37, 51, 64 and 77. #}
+{% macro gauge(score, level, compact=False) -%}
+{% set edges = [0, 20, 37, 51, 64, 77, 100] %}
+{% set s = [[score | float, 0] | max, 100] | min %}
+<svg class="gauge" role="img" aria-label="Risk score {{ score }} out of 100: {{ level | lower }}, on a scale from very low to very high"
+     {% if compact %}height="30"{% else %}height="56"{% endif %}>
+  {% for i in range(6) %}
+  <rect class="b{{ i + 1 }}" x="{{ edges[i] + (0 if i == 0 else 0.4) }}%" y="8"
+        width="{{ edges[i + 1] - edges[i] - (0 if i in (0, 5) else 0.8) - (0.4 if i in (0, 5) else 0) }}%" height="12" rx="3"></rect>
+  {% endfor %}
+  <circle class="mark" cx="{{ s }}%" cy="14" r="8"></circle>
+  {% if not compact %}
+  <text class="ends" x="0" y="44">Very low</text>
+  <text class="ends" x="100%" y="44" text-anchor="end">Very high</text>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{# A 90% range as a band around zero. `scale` is the largest move the axis shows on each side,
+   so bars that share a scale can be compared. #}
+{% macro range_bar(lo, hi, scale, label="", compact=False) -%}
+{% set sc = scale if scale and scale > 0 else 1 %}
+{% set x0 = [[50 + 50 * lo / sc, 0] | max, 100] | min %}
+{% set x1 = [[50 + 50 * hi / sc, 0] | max, 100] | min %}
+<svg class="range" role="img" aria-label="{{ label or ('90% range ' ~ sg(lo) ~ ' to ' ~ sg(hi)) }}"
+     {% if compact %}height="12"{% else %}height="52"{% endif %}>
+  {% if compact %}
+  <line class="axis" x1="0" x2="100%" y1="6" y2="6"></line>
+  <rect class="band" x="{{ x0 | round(2) }}%" y="1" width="{{ (x1 - x0) | round(2) }}%" height="10" rx="2"></rect>
+  <line class="zero" x1="50%" x2="50%" y1="0" y2="12"></line>
+  {% else %}
+  <text x="50%" y="8" text-anchor="middle">no change</text>
+  <line class="axis" x1="0" x2="100%" y1="24" y2="24"></line>
+  <rect class="band" x="{{ x0 | round(2) }}%" y="15" width="{{ (x1 - x0) | round(2) }}%" height="18" rx="4"></rect>
+  <line class="zero" x1="50%" x2="50%" y1="11" y2="37"></line>
+  <text class="v" x="{{ x0 | round(2) }}%" y="50" text-anchor="middle">{{ sg(lo) }}</text>
+  <text class="v" x="{{ x1 | round(2) }}%" y="50" text-anchor="middle">{{ sg(hi) }}</text>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{# How often real moves landed inside the 90% range, on a 50% to 100% axis with the 90% target marked. #}
+{% macro calibration(coverage) -%}
+{% if coverage == coverage and coverage is not none %}
+{% set x = [[(coverage - 50) * 2, 0] | max, 100] | min %}
+<svg class="calib" role="img" aria-label="{{ coverage | round(1) }}% inside the range, against a target of 90%">
+  <rect class="track" x="0" y="12" width="100%" height="10" rx="3"></rect>
+  <rect class="fill" x="0" y="12" width="{{ x | round(2) }}%" height="10" rx="3"></rect>
+  <line class="target" x1="80%" x2="80%" y1="8" y2="26"></line>
+  <text x="80%" y="6" text-anchor="middle">target 90%</text>
+  <text x="0" y="36">50%</text>
+  <text x="100%" y="36" text-anchor="end">100%</text>
+</svg>
+{% endif %}
+{%- endmacro %}
