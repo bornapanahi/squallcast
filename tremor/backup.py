@@ -62,10 +62,11 @@ def newest(names: list[str]) -> str | None:
     return snaps[-1] if snaps else None
 
 
-def plan_prune(names: list[str], now: datetime, keep_days: int = KEEP_DAYS) -> list[str]:
+def plan_prune(names: list[str], now: datetime, keep_days: int = KEEP_DAYS, parse=None) -> list[str]:
     """Copies to delete: older than `keep_days` and not the newest of their month.
-    The newest copy overall is always kept."""
-    snaps = sorted((snapshot_time(n), n) for n in names if snapshot_time(n))
+    The newest copy overall is always kept. `parse` reads a copy's time from its name."""
+    parse = parse or snapshot_time
+    snaps = sorted((parse(n), n) for n in names if parse(n))
     if not snaps:
         return []
     month_last: dict[str, str] = {}

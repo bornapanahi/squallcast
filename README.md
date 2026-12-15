@@ -46,6 +46,15 @@ python -m tremor.ingest --days 10   # daily top-up
 | `tremor/mailer.py` | Sends email over SMTP (or saves it to `data/outbox/` when SMTP isn't set) |
 | `tremor/web.py` | Small web server: serves the built site and handles the waitlist form |
 | `tests/test_waitlist.py` | Waitlist, unsubscribe and landing page tests |
+| `tremor/publish.py` | Sends each day's ledger, risk model and pages to the live server; backs up accounts |
+| `Dockerfile`, `fly.toml`, `deploy/` | The live server on Fly.io (setup: `docs/hosting.md`) |
+| `tests/test_publish.py` | Publishing and backup tests |
+
+## Hosting
+
+The site runs on Fly.io's free plan at `https://squallcast.fly.dev` (one server, one 1 GB disk).
+The daily job sends its results there each evening, and merges to main deploy automatically.
+Setup steps, costs, backups and the upgrade path: [`docs/hosting.md`](docs/hosting.md).
 
 ## Daily job and public scorecard (step 4)
 

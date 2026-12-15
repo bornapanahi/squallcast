@@ -137,9 +137,9 @@ The accounts database is written with SQLAlchemy, so the move is: create a Postg
 across. This has not been tried against a real Postgres server yet. Add Alembic for schema changes
 at the same time. The forecast ledger stays in SQLite (it is a single-writer, append-only file).
 
-## Deployment notes (hosting is still undecided)
+## Deployment
 
-The server needs three files kept fresh: the ledger, `riskmodel.npz` (the daily job now builds it and
-attaches it to each workflow run) and the built site. After each daily run, run
-`python -m tremor.webapp.admin refresh` on the server so history builds up and notices are raised even
-when nobody signs in. Back up `data/app.sqlite`: it is the only file with personal data.
+See [hosting.md](hosting.md). The daily job sends the ledger, `riskmodel.npz` and the built pages to
+the server, which then refreshes every portfolio (so history builds up and notices are raised even
+when nobody signs in). `data/app.sqlite` is the only file with personal data; it is backed up daily
+(Fly snapshots plus an encrypted copy on GitHub).

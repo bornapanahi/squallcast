@@ -1,0 +1,44 @@
+# Fly.io settings for the live server. Setup steps: docs/hosting.md.
+# Change `app` if the name is taken; the site will be at https://<app>.fly.dev
+app = "squallcast"
+primary_region = "iad"          # Ashburn, Virginia: close to New York and most US visitors
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  TREMOR_SITE_NAME = "Squallcast"
+  TREMOR_SIGNUP = "invite"
+  # The public address. Change it when the app name or the domain changes, and set the
+  # repository variable TREMOR_SITE_URL to the same value (docs/hosting.md).
+  TREMOR_SITE_URL = "https://squallcast.fly.dev"
+
+# The persistent disk. Accounts, waitlist, forecast ledger and pages live here.
+# Fly takes a snapshot every day; keep 30 days of them.
+[mounts]
+  source = "data"
+  destination = "/data"
+  initial_size = "1gb"
+  snapshot_retention = 30
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Never put the server to sleep: forms must always work and nothing waits for a cold start.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# Extra room for the moment a daily bundle is unpacked while visitors are served.
+swap_size_mb = 512
