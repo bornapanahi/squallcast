@@ -1,10 +1,14 @@
-# Tremor Risk: forecasting engine
+# Squallcast: risk forecasting engine
+
+Squallcast is the product name (chosen Dec 2026). The code package and the `TREMOR_*` settings keep
+the original working name, "tremor", so nothing breaks. The public name is one setting,
+`TREMOR_SITE_NAME`, which defaults to Squallcast.
 
 Forecasts **how much** prices are likely to move (volatility), not **which way**.
 No buy or sell signals. Outputs are statistical estimates, not advice.
 
-This repo covers build steps 1 to 4: data pipeline, baseline models, walk-forward backtest,
-and the daily forecast job with its public, timestamped scorecard.
+This repo covers the data pipeline, baseline models, walk-forward backtest, the daily forecast job
+with its public, timestamped scorecard, and the landing page with its email waitlist.
 
 ## Quick start
 
@@ -107,10 +111,13 @@ the name and domain are chosen. Verdicts stay at "too early to judge" until 60 t
 
 ```bash
 python -m tremor.site                        # builds /, /about/, /privacy/ and the scorecard
-uvicorn tremor.web:app --port 8000           # preview at http://localhost:8000/ (form works)
+TREMOR_DEV=1 uvicorn tremor.webapp.server:app --port 8000   # the whole site at http://localhost:8000/
 python -m tremor.waitlist stats              # pending and confirmed signups
 python -m tremor.waitlist export list.csv    # confirmed addresses with their unsubscribe links
 ```
+
+**One server.** `tremor.webapp.server:app` serves everything: the static pages, the waitlist routes
+in `tremor/web.py` and the signed-in app. Every public page has a Sign in link in its header.
 
 **Pages.** `/` (what the product does, the signup form, a link to the scorecard), `/about/` (who
 builds it and how it's tested) and `/privacy/`. Each has its own title, description, canonical link
@@ -134,7 +141,7 @@ allows 5 signups per IP per hour. If the server sits behind a proxy or CDN, run 
 | `TREMOR_FOUNDER_NAME` | Name on the About page |
 | `TREMOR_CONTACT_EMAIL` | Contact address for privacy requests (shown only when set) |
 | `TREMOR_SMTP_HOST`, `TREMOR_SMTP_PORT`, `TREMOR_SMTP_USER`, `TREMOR_SMTP_PASSWORD` | Any SMTP email provider |
-| `TREMOR_MAIL_FROM` | Sender, e.g. `Tremor <hello@yourdomain.com>` (must be on a domain verified with the provider) |
+| `TREMOR_MAIL_FROM` | Sender, e.g. `Squallcast <hello@squallcast.com>` (must be on a domain verified with the provider) |
 | `TREMOR_WAITLIST_DB` | Where signups are stored |
 
 Without `TREMOR_SMTP_HOST` nothing is sent: emails are saved as `.eml` files in `data/outbox/`,

@@ -3,8 +3,9 @@
     python -m tremor.site                                   # build the public scorecard pages
     TREMOR_DEV=1 TREMOR_SIGNUP=open uvicorn tremor.webapp.server:app --port 8000
 
-It answers the app's own pages (see views.routes) and hands out the static
-scorecard site for everything else, so one process serves the whole product.
+It answers the app's own pages (see views.routes), the email waitlist
+(see tremor/web.py), and hands out the static pages (home, scorecard, about,
+privacy) for everything else, so one process serves the whole product.
 """
 from __future__ import annotations
 
@@ -16,11 +17,11 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
-from .. import config
+from .. import config, web
 from . import settings, views
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
-PRIVATE = ("/app/", "/account/")
+PRIVATE = ("/app/", "/account/", "/waitlist/")   # never cached or indexed
 
 
 class SecurityHeaders(BaseHTTPMiddleware):
@@ -44,7 +45,7 @@ class SecurityHeaders(BaseHTTPMiddleware):
 
 
 def create_app() -> Starlette:
-    routes = views.routes() + [
+    routes = views.routes() + web.routes() + [
         Mount("/static", app=StaticFiles(directory=STATIC), name="static"),
         Mount("/", app=StaticFiles(directory=config.SITE_DIR, html=True, check_dir=False), name="site"),
     ]

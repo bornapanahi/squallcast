@@ -1,11 +1,12 @@
-"""The small web server: serves the built static site and handles the waitlist form.
+"""The waitlist's request handlers: saving an email, confirming it, unsubscribing.
 
-    python -m tremor.site                       # build the pages into site_build/
-    uvicorn tremor.web:app --port 8000          # then open http://localhost:8000/
+These routes are served by the one product server, tremor/webapp/server.py,
+together with the signed-in app and the static pages built by tremor/site.py:
 
-Almost every page is a plain HTML file made by tremor/site.py. Only the waitlist
-needs code that runs on each request (saving an email, confirming, unsubscribing),
-so that is all this server does besides handing out the static files.
+    python -m tremor.site                                # build the pages into site_build/
+    uvicorn tremor.webapp.server:app --port 8000         # then open http://localhost:8000/
+
+`tremor.web:app` is the same server under its older name, so either command works.
 """
 from __future__ import annotations
 
@@ -13,13 +14,9 @@ import logging
 import time
 from collections import defaultdict, deque
 
-from starlette.applications import Starlette
-from starlette.middleware import Middleware
-from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse
-from starlette.routing import Mount, Route
-from starlette.staticfiles import StaticFiles
+from starlette.routing import Route
 
 from . import config, mailer, waitlist
 from .site import Page, make_env
@@ -128,27 +125,24 @@ async def unsubscribe(request: Request) -> HTMLResponse:
     return HTMLResponse(_env.get_template("unsubscribe.html").render(page=p, token=token or ""))
 
 
-class SecurityHeaders(BaseHTTPMiddleware):
-    async def dispatch(self, request, call_next):
-        response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-        response.headers.setdefault("Content-Security-Policy",
-                                    "default-src 'self'; frame-ancestors 'none'; form-action 'self'")
-        if request.url.path.startswith("/waitlist/"):
-            response.headers["X-Robots-Tag"] = "noindex"
-            response.headers["Cache-Control"] = "no-store"
-        return response
-
-
-def create_app() -> Starlette:
-    routes = [
+def routes() -> list[Route]:
+    """The waitlist URLs, for the product server to include."""
+    return [
         Route("/waitlist/", join, methods=["POST"]),
         Route("/waitlist/confirm/", confirm, methods=["GET"]),
         Route("/waitlist/unsubscribe/", unsubscribe, methods=["GET", "POST"]),
-        Mount("/", app=StaticFiles(directory=config.SITE_DIR, html=True, check_dir=False)),
     ]
-    return Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)])
 
 
-app = create_app()
+def create_app():
+    """The whole product server (app, waitlist and static pages). See tremor/webapp/server.py."""
+    from .webapp.server import create_app as _create
+    return _create()
+
+
+def __getattr__(name):
+    # `tremor.web:app` still works, built on first use. (Building it at import time
+    # would be a circular import, because the product server imports this module.)
+    if name == "app":
+        return create_app()
+    raise AttributeError(name)

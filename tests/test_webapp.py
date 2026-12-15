@@ -484,7 +484,7 @@ def test_product_name_comes_from_one_setting(client, monkeypatch):
     monkeypatch.setattr(config, "SITE_NAME", "Another Name")
     monkeypatch.setattr(views, "_env", None)
     html = client.get("/account/signup/").text
-    assert "Another Name" in html and "Tremor" not in html
+    assert "Another Name" in html and "Squallcast" not in html
     monkeypatch.setattr(views, "_env", None)
 
 

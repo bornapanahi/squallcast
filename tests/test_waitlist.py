@@ -227,5 +227,40 @@ def test_name_lives_in_one_setting(env, monkeypatch):
     monkeypatch.setattr(config, "SITE_NAME", "Quakemeter")
     site.build()
     home = (config.SITE_DIR / "index.html").read_text()
-    assert "Quakemeter" in home and "Tremor" not in home
+    assert "Quakemeter" in home and "Squallcast" not in home
     assert "Quakemeter" in waitlist.consent_text()
+
+
+# ------------------------------------------------------------------ one server
+
+
+def test_one_server_serves_site_waitlist_and_app(env, client):
+    from tremor import web
+    from tremor.webapp import server
+    assert web.create_app().__class__ is server.create_app().__class__
+    paths = {r.path for r in server.create_app().routes if hasattr(r, "path")}
+    assert {"/waitlist/", "/waitlist/confirm/", "/waitlist/unsubscribe/", "/account/login/", "/app/"} <= paths
+
+    home = client.get("/")
+    assert home.status_code == 200 and 'href="/account/login/">Sign in</a>' in home.text
+    assert client.get("/scorecard/").status_code == 200
+    assert client.get("/account/login/").status_code == 200
+    # Static pages link to sign in; signed-out visitors to the app are sent to sign in.
+    r = client.get("/app/", follow_redirects=False)
+    assert r.status_code in (302, 303) and "/account/login/" in r.headers["location"]
+    # The app's own pages don't repeat the header link: their app menu has it.
+    login = client.get("/account/login/").text
+    assert login.count('href="/account/login/"') == 1
+    # Waitlist answers are private like the app's: never cached or indexed.
+    r = client.get("/waitlist/confirm/?t=nothing")
+    assert r.headers["cache-control"] == "no-store" and r.headers["x-robots-tag"] == "noindex"
+
+
+@pytest.mark.parametrize("module", ["tremor.webapp.server", "tremor.web"])
+def test_server_imports_cleanly_on_its_own(module):
+    """uvicorn imports the server module first, in a fresh process."""
+    import subprocess
+    import sys
+    code = f"import {module} as m; print(type(m.app).__name__)"
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+    assert out.returncode == 0 and out.stdout.strip() == "Starlette", out.stderr[-500:]
