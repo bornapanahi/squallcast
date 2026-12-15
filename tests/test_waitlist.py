@@ -199,7 +199,8 @@ def test_landing_pages_seo_and_wording(env, client):
     titles = set()
     for path in paths:
         html = client.get(path).text
-        assert html == (root / path.strip("/") / "index.html").read_text() if path != "/" else True
+        # Compare the exact bytes on disk: read_text() would turn Windows "\r\n" into "\n".
+        assert html == (root / path.strip("/") / "index.html").read_bytes().decode("utf-8") if path != "/" else True
         title = re.search(r"<title>(.+?)</title>", html).group(1)
         titles.add(title)
         assert re.search(r'<meta name="description" content=".{50,160}">', html), path
