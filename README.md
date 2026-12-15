@@ -124,6 +124,14 @@ allows 5 signups per IP per hour. If the server sits behind a proxy or CDN, run 
 Without `TREMOR_SMTP_HOST` nothing is sent: emails are saved as `.eml` files in `data/outbox/`,
 which is enough to test the whole flow locally.
 
+**Sending with Resend** (the chosen provider; free plan: 3,000 emails a month, 100 a day):
+1. Create an account at resend.com and add the site's domain. Add the DNS records it shows
+   (SPF and DKIM) at the domain registrar, and wait until Resend marks the domain verified.
+2. Create an API key with "sending access" only.
+3. Set `TREMOR_SMTP_HOST=smtp.resend.com`, `TREMOR_SMTP_PORT=587`, `TREMOR_SMTP_USER=resend`,
+   `TREMOR_SMTP_PASSWORD=<the API key>` and `TREMOR_MAIL_FROM="Name <hello@yourdomain.com>"`.
+   Keep the key out of git; set it as an environment variable on the server.
+
 ## How the backtest stays honest
 
 - **Walk-forward only.** Every forecast is made with data available that day. GARCH is
