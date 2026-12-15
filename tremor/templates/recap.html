@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block head %}
+<script type="application/ld+json">
+{{ {"@context": "https://schema.org", "@type": "Article",
+    "headline": recap.title, "description": page.description, "url": page.url,
+    "datePublished": recap.created_at, "dateModified": recap.created_at,
+    "author": {"@type": "Organization", "name": site_name},
+    "publisher": {"@type": "Organization", "name": site_name},
+    "isAccessibleForFree": true} | tojson }}
+</script>
+{% endblock %}
+{% block content %}
+{% from "_viz.html" import gauge, level_chip, range_bar, sg %}
+{% set r = recap %}
+<p class="kicker">Weekly market risk recap</p>
+<h1>Week ending {{ r.week_end | date }}</h1>
+<p class="lede">{{ r.summary[0] }}</p>
+<p class="small">Published {{ published }}, written automatically from the
+<a href="/scorecard/log/{{ r.as_of }}/">forecasts logged at the close of {{ r.as_of | date }}</a>.
+It is the same for every reader and is never edited after publishing.</p>
+
+<h2 class="section">Overall market risk</h2>
+{% if r.market %}{% set m = r.market %}
+<section class="risk-panel" aria-labelledby="mkt-title">
+  <div>
+    <h3 class="who" id="mkt-title">S&amp;P 500 (SPY) risk score, one week ahead</h3>
+    <p class="score-line"><span class="score-num">{{ m.score }}</span><span class="score-of">out of 100</span>{{ level_chip(m.level) }}</p>
+    {{ gauge(m.score, m.level) }}
+  </div>
+  <dl>
+    <div><dt>Score {{ r.ref_short or 'a week earlier' }}</dt><dd>{% if m.prev_score is not none %}{{ m.prev_score }} <span class="small">{{ m.prev_level | lower }}</span>{% else %}<span class="small">no earlier run yet</span>{% endif %}</dd></div>
+    <div><dt>Change in expected one-week swing</dt><dd>{% if m.change is not none %}{{ sg(m.change * 100) }} <span class="small">{{ {'higher': 'higher', 'lower': 'lower', 'same': 'about the same'}[m.direction] }}</span>{% else %}<span class="small">n/a</span>{% endif %}</dd></div>
+    <div><dt>90% range, next five trading days</dt><dd>{{ range_bar(m.range_week[0], m.range_week[1], [m.range_week[1], 0 - m.range_week[0]] | max * 1.6) }}</dd></div>
+  </dl>
+</section>
+{% endif %}
+{% for s in r.summary[1:] %}<p>{{ s }}</p>{% endfor %}
+
+<h2 class="section">Sectors and major funds</h2>
+<p>{% if r.ref_short %}Sector funds, sorted by how much their expected one-week swing changed since {{ r.ref_short }}.
+{% else %}Sector funds, highest risk score first. There is no earlier run to compare with yet.{% endif %} A larger expected
+swing means a wider range of likely price moves, up or down. It says nothing about which way prices go.</p>
+{% if r.sectors %}
+{% set ns = namespace(mx=0) %}
+{% for f in r.sectors %}{% set ns.mx = [ns.mx, f.range_week[1], 0 - f.range_week[0]] | max %}{% endfor %}
+<div class="table-wrap"><table>
+  <caption>Risk level and 90% range for the next five trading days, from the close of {{ r.as_of | date }}.
+  The bars share one scale, centred on no change.</caption>
+  <thead><tr><th scope="col">Sector fund</th><th scope="col">Risk level</th><th scope="col">90% range, next week</th>
+    <th scope="col" class="num">Swing vs {{ r.ref_short or 'a week earlier' }}</th></tr></thead>
+  <tbody>
+  {% for f in r.sectors %}
+    <tr><th scope="row">{{ f.name }} <span class="small">{{ f.ticker }}</span></th>
+      <td>{{ level_chip(f.level) }} <span class="small">{{ f.score }}</span></td>
+      <td><div class="range-cell">{{ range_bar(f.range_week[0], f.range_week[1], ns.mx, compact=True) }}<span>{{ f.range_week[0] | pct(1, True) }} to {{ f.range_week[1] | pct(1, True) }}</span></div></td>
+      <td class="num">{{ sg(f.change * 100) if f.change is not none else 'n/a' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% if r.funds_up or r.funds_down %}
+<h3>Largest changes among other major funds</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Fund</th><th scope="col">Risk level</th><th scope="col" class="num">Swing vs {{ r.ref_short or 'a week earlier' }}</th></tr></thead>
+  <tbody>
+  {% for f in r.funds_up + r.funds_down %}
+    <tr><th scope="row">{{ f.name }} <span class="small">{{ f.ticker }}</span></th>
+      <td>{{ level_chip(f.level) }} <span class="small">{{ f.score }}{% if f.prev_score is not none %}, was {{ f.prev_score }}{% endif %}</span></td>
+      <td class="num">{{ sg(f.change * 100) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+
+<h2 class="section">How the forecasts scored</h2>
+<p>Each forecast comes with a 90% range. If the ranges are honest, real price changes land inside them about
+90% of the time. These are the forecasts whose window ended between {{ r.week_start | date }} and {{ r.week_end | date }}.</p>
+{% for s in r.scored %}
+<h3>{{ 'One-week' if s.horizon == 5 else 'One-month' }} forecasts</h3>
+{% for t in s.text %}<p>{{ t }}</p>{% endfor %}
+{% if s.misses %}
+<div class="table-wrap"><table>
+  <caption>The largest moves outside their range. "Times the range" is how far the real move went,
+  measured in range half-widths (1.0 is exactly the edge).</caption>
+  <thead><tr><th scope="col">Ticker</th><th scope="col">Forecast made</th><th scope="col">90% range</th>
+    <th scope="col" class="num">Real change</th><th scope="col" class="num">Times the range</th></tr></thead>
+  <tbody>
+  {% for x in s.misses %}
+    <tr><th scope="row">{{ x.ticker }}</th><td><a href="/scorecard/log/{{ x.as_of }}/">{{ x.as_of | date }}</a></td>
+      <td>{{ x.range[0] | pct(1, True) }} to {{ x.range[1] | pct(1, True) }}</td>
+      <td class="num">{{ x.actual | pct(1, True) }}</td><td class="num">{{ '%.1f' | format(x.times) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% endfor %}
+{% if r.to_date.n %}
+<p>Since tracking began on {{ r.to_date.first | date }}, {{ r.to_date.coverage | pct }} of {{ r.to_date.n | int }}
+scored one-week forecasts landed inside their 90% range. The <a href="/scorecard/">scorecard</a> says when there is
+enough history to judge, and compares every model.</p>
+{% endif %}
+
+<h2 class="section">How to read this</h2>
+<ul>
+  <li><strong>Risk here means the size of price swings, not their direction.</strong> A higher level means prices
+  are estimated to move more, up or down. These figures say nothing about which way prices move.</li>
+  <li><strong>The risk score</strong> runs from 0 to 100 on a fixed scale that never changes, so the same expected
+  swing always gets the same score. A broad stock index in calm times scores in the 40s.</li>
+  <li><strong>A 90% range</strong> is where the price change is estimated to land 9 times out of 10. About one time in
+  ten it lands outside, and more often during market shocks.</li>
+  <li><strong>These are statistical estimates for everyone,</strong> made the same way for every stock and fund and
+  shown the same way to every reader. They are not advice about any person's investments.</li>
+  <li>Method and full track record: <a href="/scorecard/methodology/">how it works</a> and the
+  <a href="/scorecard/">live scorecard</a>.</li>
+</ul>
+
+<p class="small">Fingerprint of this recap (SHA-256 of its stored contents): <code>{{ r.sha256 }}</code>
+{% if not r.verified %}<strong class="warn">Warning: the stored recap does not match its fingerprint.</strong>{% endif %}</p>
+<nav class="recap-nav" aria-label="Other weeks">
+  {% if older %}<a href="/recap/{{ older.week_end }}/">&larr; Week ending {{ older.week_end | date }}</a>{% endif %}
+  <a href="/recap/">All recaps</a>
+  {% if newer %}<a href="/recap/{{ newer.week_end }}/">Week ending {{ newer.week_end | date }} &rarr;</a>{% endif %}
+</nav>
+{% endblock %}
