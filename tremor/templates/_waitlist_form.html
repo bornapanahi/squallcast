@@ -1,0 +1,16 @@
+<form class="waitlist" method="post" action="/waitlist/">
+  <label for="wl-email">Email address</label>
+  <div class="row">
+    <input id="wl-email" name="email" type="email" required maxlength="254" autocomplete="email"
+           placeholder="you@example.com" value="{{ email | default('') }}"{% if error %} aria-invalid="true" aria-describedby="wl-error"{% endif %}>
+    <button type="submit">Join the waitlist</button>
+  </div>
+  <label class="consent"><input type="checkbox" name="consent" value="yes" required>
+    {{ consent_text }}</label>
+  {# Hidden from people. Bots that fill in every field give themselves away. #}
+  <div class="hp" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+  <input type="hidden" name="source" value="{{ page.path }}">
+  {% if error %}<p id="wl-error" class="warn">{{ error }}</p>{% endif %}
+  <p class="small">We'll send one email to confirm it's you. No spam, no ads, and we never sell or share your
+  address. Every email has a one-click unsubscribe link. Details in our <a href="/privacy/">privacy policy</a>.</p>
+</form>

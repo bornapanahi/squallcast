@@ -20,12 +20,14 @@
 <body>
 <header class="site">
   <a class="brand" href="/">{{ site_name }}</a>
-  <nav aria-label="Scorecard">
+  <nav aria-label="Main">
     <a href="/scorecard/"{% if page.path == '/scorecard/' %} aria-current="page"{% endif %}>Scorecard</a>
     <a href="/scorecard/methodology/"{% if page.path == '/scorecard/methodology/' %} aria-current="page"{% endif %}>How it works</a>
     <a href="/scorecard/backtest/"{% if page.path == '/scorecard/backtest/' %} aria-current="page"{% endif %}>Backtest</a>
     <a href="/scorecard/log/"{% if page.path.startswith('/scorecard/log/') %} aria-current="page"{% endif %}>Forecast log</a>
+    <a href="/about/"{% if page.path == '/about/' %} aria-current="page"{% endif %}>About</a>
   </nav>
+  {% if page.path != '/' %}<a class="cta-link" href="/#join">Join the waitlist</a>{% endif %}
 </header>
 <main>
 {% block content %}{% endblock %}
@@ -35,8 +37,12 @@
   of which way they will move. They are not investment advice and not a recommendation to buy, sell or hold
   anything. Every visitor sees the same numbers, made the same way. Ranges are missed about one time in ten
   by design, and more often during market shocks. Past accuracy does not guarantee future accuracy.</p>
+  {% if data_source is defined %}
   <p>Price data: {{ data_source }}{% if data_source == 'yahoo' %} (Yahoo Finance, free and unofficial){% endif %}.
   Page built {{ updated | ts }}.</p>
+  {% endif %}
+  <p><a href="/">Home</a> · <a href="/scorecard/">Scorecard</a> · <a href="/about/">About</a> ·
+  <a href="/privacy/">Privacy</a>{% if contact_email %} · <a href="mailto:{{ contact_email }}">Contact</a>{% endif %}</p>
 </footer>
 </body>
 </html>

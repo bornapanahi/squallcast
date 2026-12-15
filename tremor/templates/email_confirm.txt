@@ -1,0 +1,16 @@
+Hi,
+
+Someone (hopefully you) asked to join the {{ site_name }} waitlist with this email address.
+
+To confirm, open this link:
+{{ confirm_url }}
+
+If it wasn't you, ignore this email. You won't hear from us again, and the address
+will be deleted in {{ days }} days.
+
+What you agreed to: "{{ consent_text }}"
+
+{{ site_name }} gives statistical estimates of how much prices may move. It is not
+investment advice.
+
+Unsubscribe and delete your address: {{ unsubscribe_url }}
