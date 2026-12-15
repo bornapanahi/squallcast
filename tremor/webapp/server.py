@@ -9,10 +9,12 @@ privacy) for everything else, so one process serves the whole product.
 """
 from __future__ import annotations
 
+import contextlib
 import logging
 import os
 import tarfile
 import tempfile
+import threading
 from pathlib import Path
 
 from starlette.applications import Starlette
@@ -107,6 +109,21 @@ class PublicPages(StaticFiles):
         await super().__call__(scope, receive, send)
 
 
+def _bootstrap() -> None:
+    try:
+        log.warning("startup data: %s", publish.bootstrap())
+    except Exception:
+        log.exception("could not load the stored bundle at startup; waiting for the next daily publish")
+
+
+@contextlib.asynccontextmanager
+async def lifespan(app):
+    # A server without a lasting disk starts empty: load the newest daily bundle in the
+    # background, so the health check answers at once.
+    threading.Thread(target=_bootstrap, name="bootstrap", daemon=True).start()
+    yield
+
+
 def create_app() -> Starlette:
     routes = [
         Route("/healthz", healthz),
@@ -116,7 +133,7 @@ def create_app() -> Starlette:
         Mount("/static", app=StaticFiles(directory=STATIC), name="static"),
         Mount("/", app=PublicPages(directory=config.SITE_DIR, html=True, check_dir=False), name="site"),
     ]
-    return Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)])
+    return Starlette(routes=routes, middleware=[Middleware(SecurityHeaders)], lifespan=lifespan)
 
 
 app = create_app()

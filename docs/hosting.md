@@ -1,240 +1,130 @@
-# Putting the site online
+# Putting the site online for $0
 
-Checked December 2026. Free tiers change often, so re-check prices before relying on them.
+Checked December 2026. Free plans change, so re-check them once a year.
 
 ## The short version
 
-- **Now (launch): Fly.io, Free plan.** One small always-on server with a 1 GB disk at
-  `https://squallcast.fly.dev`. Expected cost **$0 a month** (about $4.55 of usage, inside the
-  plan's $5 monthly allowance). Needs a payment card on file.
-- **Later (real users, a domain, payments):** stay on Fly and move up to paid usage
-  (about $10 to $15 a month with a bigger server and Postgres), adding a custom domain, Resend
-  email and a managed Postgres database for accounts.
-
-## Why Fly.io
-
-What the site needs, and how the options compare:
-
-| Need | Fly.io Free plan | Render free | Railway free | Koyeb free | PythonAnywhere free | Oracle Always Free | Small VPS (Hetzner) |
-|---|---|---|---|---|---|---|---|
-| Disk that survives restarts (ledger, accounts) | Yes, volumes up to 5 GB | **No** | 0.5 GB | **No** | Yes | Yes | Yes |
-| Never sleeps (forms always work) | Yes | **No**, sleeps after 15 min | Sleeps when idle | **No**, sleeps after 1 h | Yes | Yes | Yes |
-| HTTPS on a free subdomain | Yes (`*.fly.dev`) | Yes | Yes | Yes | Yes | **No**, you set it up | **No**, you set it up |
-| Receives the daily results | Yes (via our upload route) | n/a | Yes | n/a | Limited (outbound allowlist; scheduled tasks no longer free) | Yes | Yes |
-| Server upkeep (security updates, firewall) | None | None | None | None | None | **All yours** | **All yours** |
-| Monthly cost | $0 expected | $0 | $0 | Free plan closed to new accounts | $0 | $0 | about $7 to $8 (EU), much more in US |
-
-Render and Koyeb would lose the ledger and every account on each restart. Oracle's free
-server is genuinely free, but in 2026 it was cut to half its old size, idle machines can be
-reclaimed, and you would run the operating system yourself. That is a lot of upkeep for a first
-deploy. Railway's Hobby plan ($5 a month) is the closest alternative to Fly if Fly ever stops
-working out.
-
-## What it costs
-
-| Item | Price | Our use | Per month |
+| Piece | Service | Cost | Card needed |
 |---|---|---|---|
-| Server: shared-cpu-1x, 512 MB | $4.39 a month if always on | 1 | $4.39 |
-| Disk (volume) | $0.15 per GB | 1 GB | $0.15 |
-| Daily disk snapshots | first 10 GB free | a few MB each | $0 |
-| Traffic out of Fly | $0.02 per GB | well under 10 GB at first | ~$0 |
-| Shared IPv4 and IPv6 | free | | $0 |
-| **Total** | | | **~$4.55, covered by the $5 allowance** |
+| Web server (all pages, waitlist, app) | Render, free web service | $0 | No |
+| Accounts and waitlist database | Neon, free Postgres | $0 | No |
+| Keep-awake ping every 5 minutes | UptimeRobot, free plan | $0 | No |
+| Daily forecasts, page builds, backups | GitHub Actions (already running) | $0 | No |
 
-Things to know:
-- Without a card the plan gives a one-time $1 and stops machines after 5 minutes, so a card is needed.
-- If usage ever passes $5 in a month, the whole month is billed at normal rates (about $5 to $6 at our
-  size). Fly emails when $1 or less of the allowance is left. Don't buy a dedicated IPv4 ($2 a month)
-  or add a second machine.
-- The server answers about 130 MB of memory when idle. 512 MB plus 512 MB of swap leaves room for
-  the nightly update.
+**Nothing here can charge you.** With no card on file, Render suspends the site instead of
+billing, and Neon blocks extra use instead of billing. UptimeRobot's free plan has no paid
+usage at all.
 
-## One-time setup (about 30 minutes)
+The address will be `https://squallcast.onrender.com`, or another name if that one is taken.
 
-You need: the repository on your computer, a terminal, and Python 3.
+## How it fits together
 
-### 1. Make a Fly account and install its tool
+- **Render** runs the Docker image from this repository and redeploys on every push to main.
+  Its free plan has **no lasting disk**: every restart or deploy starts from an empty folder.
+- **Accounts and the waitlist** live in Neon's Postgres database, so restarts never touch them.
+- **The ledger copy, risk model and pages** are rebuilt every evening by the daily job. The job
+  also keeps that bundle on the private `live-bundle` release. When the server starts, it downloads
+  the newest bundle using a read-only GitHub token, so the site is back within a minute or two of
+  any restart. The master ledger stays on the `ledger-backups` release, as before.
+- **Every weekday evening** the daily job sends the new bundle straight to the server
+  (`/internal/publish`, protected by a secret token). The server checks it, swaps it in and
+  refreshes every portfolio. Then the job takes an encrypted copy of the accounts and waitlist
+  (`/internal/backup`) and stores it on the private `app-backups` release.
 
-1. Sign up at [fly.io](https://fly.io/app/sign-up) and add a payment card under Billing.
-2. Install `flyctl`:
-   - Mac: `brew install flyctl`
-   - Linux: `curl -L https://fly.io/install.sh | sh`
-   - Windows (PowerShell): `pwsh -Command "iwr https://fly.io/install.ps1 -useb | iex"`
-3. Log in: `fly auth login`
+## Keeping it awake
 
-### 2. Create the app and its disk
+Render's free plan puts a site to sleep after 15 minutes without visitors. Waking it takes
+about a minute, and the visitor waits that whole time.
 
-In the repository folder:
+**The fix: UptimeRobot (free, no card, commercial use allowed) visits `/healthz` every
+5 minutes**, so the site never goes 15 minutes without traffic. It also emails you if the site goes down.
 
-```bash
-fly apps create squallcast            # if the name is taken, pick another (see below)
-fly volumes create data --region iad --size 1
-```
+Does it fit Render's free hours? Render gives **750 free instance hours a month** per account. One
+service awake all month uses at most 31 × 24 = **744 hours**, so it fits with 6 hours to spare. That
+only holds for **one** free service: a second always-on free service on the same account would run out
+around day 16, and Render would then suspend **all** free services until the next month.
 
-Answer **yes** to the warning about a single volume. One server with one disk is what we want:
-the ledger and accounts are SQLite files, which must have exactly one server writing them.
+Why not a GitHub Actions ping? This repository is private, so Actions minutes count against the free
+2,000 a month. Every run is billed as at least one minute, so a ping every 10 minutes would use about
+4,460 minutes a month, more than double the allowance. Scheduled runs can also start 10 to 30 minutes
+late, which is longer than Render's 15-minute sleep timer. The daily job already uses part of the
+allowance too.
 
-If you picked another app name, change `app = "squallcast"` and `TREMOR_SITE_URL` in `fly.toml`
-to match (the address is always `https://<app name>.fly.dev`).
+What can still go wrong:
+- **A restart still costs about a minute.** Deploys, Render maintenance and crashes restart the
+  server. It then has to start up and reload the newest bundle from GitHub. The ping can't prevent this.
+- **If UptimeRobot misses pings** (an outage on their side), the site can fall asleep. The next visitor
+  then waits about a minute.
+- **Bandwidth:** with no card on file, going past Render's free outbound bandwidth suspends the site
+  for the rest of the month instead of billing. That's far above what this site uses now.
+- **Neon sleeps after 5 minutes idle.** This can't be turned off on the free plan, and the ping
+  doesn't touch the database. The first sign-in after a quiet spell takes about half a second longer.
 
-### 3. Make the secrets
+## Setup
 
-Run this three times and keep each result in a password manager:
+Follow `go-live-checklist-windows.md`, which has step-by-step Windows commands. The settings it uses:
 
-```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-```
-
-- **Publish token**: lets the daily job send results to the server.
-- **Backup passphrase**: encrypts account backups. **If you lose it, the backups can't be opened.**
-- **Invite code**: what your father (and other early users) type to create an account.
-
-Give the server its two secrets:
-
-```bash
-fly secrets set TREMOR_PUBLISH_TOKEN=<publish token> TREMOR_INVITE_CODE=<invite code>
-```
-
-### 4. First deploy
-
-```bash
-fly deploy --ha=false
-fly status          # should list exactly ONE machine
-```
-
-If `fly status` shows two machines, run `fly scale count 1` (two servers would each get their own,
-different copy of the accounts). Then open `https://squallcast.fly.dev/healthz`: it should say `ok`.
-The home page says "being set up" until step 6.
-
-### 5. Connect GitHub to the server
-
-On GitHub: repository > Settings > Secrets and variables > Actions.
-
-| Kind | Name | Value |
-|---|---|---|
-| Secret | `FLY_API_TOKEN` | output of `fly tokens create deploy -x 8760h` (valid one year; renew yearly) |
-| Secret | `TREMOR_PUBLISH_TOKEN` | the publish token from step 3 |
-| Secret | `TREMOR_BACKUP_PASSPHRASE` | the backup passphrase from step 3 |
-| Variable | `TREMOR_SITE_URL` | `https://squallcast.fly.dev` |
-
-### 6. Put the pages up
-
-GitHub > Actions > **Publish to live site** > Run workflow. It takes the newest daily run's results
-and sends them. After it finishes, `https://squallcast.fly.dev/` shows the home page and scorecard.
-
-From then on everything is automatic:
-- **Every weekday evening** the daily job sends the new ledger, risk model and pages, the server
-  refreshes every portfolio, and an encrypted copy of the accounts and waitlist goes to the private
-  `app-backups` release.
-- **Every change merged to main** is tested and deployed by the **Deploy** workflow. Each deploy
-  restarts the one server, so the site is down for roughly 10 to 30 seconds.
-
-## Settings on the server
-
-Already set in `fly.toml` or the Dockerfile: `TREMOR_SITE_NAME`, `TREMOR_SITE_URL`,
-`TREMOR_SIGNUP=invite`, `TREMOR_SITE_DIR=/data/site`, `TREMOR_TRUST_PROXY=1` (Fly's proxy adds the
-visitor's address last in `X-Forwarded-For`, which the rate limits use).
-
-Set as secrets with `fly secrets set NAME=value` (never in the repository):
-
-| Variable | When |
+| Setting (on Render) | Value |
 |---|---|
-| `TREMOR_PUBLISH_TOKEN` | now |
-| `TREMOR_INVITE_CODE` | now |
-| `TREMOR_CONTACT_EMAIL` | when you want a contact address on the privacy page |
-| `TREMOR_SMTP_HOST`, `TREMOR_SMTP_PORT`, `TREMOR_SMTP_USER`, `TREMOR_SMTP_PASSWORD`, `TREMOR_MAIL_FROM` | once a domain is bought and verified with Resend (README, "Sending with Resend") |
-| `TREMOR_APP_DB_URL` | when accounts move to Postgres |
+| `TREMOR_SITE_URL` | `https://<service name>.onrender.com` |
+| `TREMOR_APP_DB_URL` | Neon connection string (paste it exactly as Neon shows it) |
+| `TREMOR_WAITLIST_DB_URL` | the same Neon connection string |
+| `TREMOR_PUBLISH_TOKEN` | a long random secret, also saved on GitHub |
+| `TREMOR_INVITE_CODE` | the code early users type to sign up |
+| `TREMOR_GITHUB_TOKEN` | fine-grained GitHub token: this repository only, Contents read-only |
+| `TREMOR_SITE_NAME`, `TREMOR_SIGNUP`, `TREMOR_BUNDLE_REPO` | already set in `render.yaml` |
 
-All files live on the disk at `/data`: `app.sqlite` (accounts), `waitlist.sqlite`,
-`ledger.sqlite` (the server's copy), `riskmodel.npz`, `site/` (the pages) and `outbox/`.
+| Setting (on GitHub, Settings > Secrets and variables > Actions) | Value |
+|---|---|
+| Secret `TREMOR_PUBLISH_TOKEN` | the same publish token |
+| Secret `TREMOR_BACKUP_PASSPHRASE` | a long random passphrase. **If you lose it, the backups can't be opened** |
+| Variable `TREMOR_SITE_URL` | the same address as on Render |
 
-## Limits of the free launch setup
+## Limits of the free setup
 
-- **No email yet.** Resend only sends from a domain you own, so waitlist confirmations can't go out
-  from `fly.dev`. Until there is a domain, they are saved on the server in `/data/outbox/` instead of
-  sent. Keep the waitlist form unpromoted until then, and keep sign-up invite-only (there is no
-  password reset or email verification without email).
-- **One server.** If Fly's machine or host has a problem, the site is down until it recovers.
-  Fine for a first user; not for paying customers.
-- **A `fly.dev` address** looks less trustworthy than your own domain and builds no search ranking
-  you can keep. The scorecard's history is safe either way: it lives in the GitHub backups.
+- **No email until a domain is bought.** Resend only sends from a domain you own, so waitlist
+  confirmations can't go out from `onrender.com`. They're written to the server's outbox folder,
+  which is wiped on restart. Keep the waitlist unpromoted and sign-up invite-only until there's a domain.
+- **512 MB of memory and a slow shared CPU.** Fine for a few users. Portfolio refreshes slow down as
+  users grow.
+- **Neon free storage is 1 GB.** That's thousands of accounts. Hitting it blocks new writes; nothing is
+  deleted or billed.
+- **The GitHub token expires.** Fine-grained tokens can last at most a year. Set a calendar reminder
+  to make a new one and paste it into Render.
 
-## Backups and how to restore
+## Backups and restore
 
-| What | Where the master copy is | Backups |
+| What | Master copy | Backups |
 |---|---|---|
-| Forecast ledger | GitHub release `ledger-backups` (unchanged) | the server only holds a copy; any publish restores it |
-| Pages, risk model | rebuilt by every daily run | re-run **Publish to live site** |
-| Accounts and waitlist | the server disk | Fly daily snapshots, 30 kept; encrypted copy on release `app-backups` each weekday evening |
+| Forecast ledger | GitHub release `ledger-backups` | unchanged; the server only holds a copy |
+| Pages and risk model | rebuilt every evening | the newest 5 bundles on release `live-bundle` |
+| Accounts and waitlist | Neon | Neon's own 6-hour restore window, plus an encrypted copy every weekday evening on release `app-backups` (30 days kept, then one a month) |
 
-**Undo a bad day on the disk** (Fly snapshot):
-
-```bash
-fly volumes list                        # note the volume id (vol_...)
-fly volumes snapshots list <vol id>     # pick a snapshot from before the problem
-fly volumes create data --snapshot-id <snapshot id> --region iad --size 1
-fly machine destroy <machine id> --force   # from fly status
-fly deploy --ha=false                   # the new machine attaches the restored disk
-```
-
-Then delete the old volume with `fly volumes destroy <old vol id>` once the site looks right.
-
-**Restore from the encrypted GitHub copy** (if Fly itself is lost):
+**Restore the accounts** into a new, empty Neon database:
 
 ```bash
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in app-YYYYMMDDTHHMMSSZ.tar.gz.enc -out app.tar.gz
-tar xzf app.tar.gz                      # app.sqlite and waitlist.sqlite
-fly ssh sftp shell                      # then: put app.sqlite /data/app.sqlite (and the waitlist file)
-fly machine restart <machine id>
+TREMOR_APP_DB_URL=<new Neon string> TREMOR_WAITLIST_DB_URL=<same> python -m tremor.publish restore-db app.tar.gz
 ```
 
-The password asked for is the backup passphrase.
+The password it asks for is the backup passphrase. The restore refuses to write over existing rows.
+Then put the new connection string on Render.
 
-## Risks
+## Later: domain, email, more capacity
 
-- **Bill surprise:** small. Usage sits near $4.55 of a $5 allowance; going over costs about $5 to $6
-  for that month. Check Billing in the Fly dashboard after the first month.
-- **Free plan rules change:** Fly ended a free tier once before (2024) and brought one back in
-  November 2026. If it goes again, the setup still runs on Pay As You Go for about $4.55 a month, or
-  moves to Railway Hobby or a small VPS with the same Dockerfile.
-- **Personal data:** account emails and password hashes live on Fly's disk and, encrypted, in the
-  GitHub release. Lose the backup passphrase and those copies are useless; leak it and they are
-  readable. Keep it only in a password manager.
-- **Publish token leak:** someone could send a fake bundle. The server still refuses any ledger that
-  drops history or fails its hash chain, but they could replace the pages. Rotate it with
-  `fly secrets set` and the GitHub secret if in doubt.
-- **Disk growth:** the ledger and the scorecard's CSV grow by roughly 0.5 to 1 MB each per trading
-  day. 1 GB lasts well over a year; grow it with `fly volumes extend <vol id> --size 2` ($0.15 per GB).
-- **Data licence:** the price feed is still Yahoo Finance, which does not allow commercial use. Fine
-  for a free preview, not for a paid launch.
-
-## Later: domain, email and Postgres
-
-When there are real users or before charging:
-
-1. **Domain** (about $10 to $15 a year for a .com): buy it, then `fly certs add yourdomain.com` and
-   add the DNS records it shows. Set `TREMOR_SITE_URL` in `fly.toml` and the GitHub variable to the
-   new address. Fly keeps `fly.dev` working too.
-2. **Email:** verify the domain in Resend (free: 3,000 emails a month, 100 a day) and set the
-   `TREMOR_SMTP_*` and `TREMOR_MAIL_FROM` secrets. This unlocks waitlist confirmations, then
-   password reset and email verification.
-3. **Bigger server:** `fly scale memory 1024` (about $8.78 a month) once portfolio refreshes or traffic grow.
-4. **Postgres for accounts:** Fly Managed Postgres (Developer plan, $4 a month) or Neon's free plan
-   (1 GB per project, sleeps after 5 minutes idle, which only adds a short delay). Set `TREMOR_APP_DB_URL`
-   and copy the rows across (see docs/webapp.md). The forecast ledger stays a SQLite file. The waitlist
-   is still SQLite and would need the same move.
-5. **Uptime:** a second region needs Postgres first, because SQLite can't be shared between servers.
-
-Expected cost at that stage: roughly $10 to $15 a month plus the domain.
+1. **Domain** (about $10 to $15 a year): Render > Settings > Custom Domains, add the DNS records it
+   shows, and change `TREMOR_SITE_URL` on Render and GitHub.
+2. **Email:** verify the domain in Resend's free plan (3,000 emails a month) and set the
+   `TREMOR_SMTP_*` and `TREMOR_MAIL_FROM` variables on Render (README, "Sending with Resend").
+3. **More capacity** only if the site outgrows the free plans. That would be the first paid step,
+   and only if you decide to take it.
 
 ## Sources (checked 2026-12-15)
 
-- Fly.io: [Free plan](https://docs.fly.io/about/free-plan), [pricing](https://fly.io/pricing/),
-  [snapshot charges](https://community.fly.io/t/we-are-going-to-start-charging-for-volume-snapshots-from-january-2026/26202),
-  [custom domains](https://docs.fly.io/networking/custom-domain)
-- [Render free tier](https://render.com/docs/free), [Railway plans](https://docs.railway.com/pricing/plans),
-  [Koyeb free tier](https://agentdeals.dev/vendor/koyeb),
-  [PythonAnywhere free account changes](https://blog.pythonanywhere.com/221/)
-- Oracle: [Always Free resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm),
-  [2026 cut](https://infoq.com/news/2026/07/oracle-cloud-free-tier-limits/)
-- [Hetzner 2026 prices](https://agentdeals.dev/hetzner-pricing-2026), [Neon free plan](https://neon.com/docs/introduction/free-plan)
+- [Render free plan](https://render.com/docs/free), [Render Blueprint spec](https://render.com/docs/blueprint-spec)
+- [Neon free plan](https://neon.com/docs/introduction/free-plan), [Neon limits and what happens at them](https://neon.com/faqs/free-plan-limits-and-quotas)
+- [UptimeRobot free plan terms](https://help.uptimerobot.com/en/articles/11604710-who-should-use-uptimerobot-s-free-plan)
+- [GitHub plans (Actions minutes)](https://docs.github.com/en/get-started/learning-about-github/githubs-plans)
+- Not chosen: [Fly.io cost management](https://docs.fly.io/about/cost-management) (no spending cap,
+  card billed on overage), [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/resourceref.htm)
+  (card check, harder setup, idle servers can be stopped)

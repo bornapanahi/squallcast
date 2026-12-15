@@ -5,7 +5,8 @@ The promises being tested:
 - a good bundle replaces the ledger, risk model and pages, and the new pages are served at once;
 - a bundle that would lose ledger history, or holds anything unexpected, is refused and changes nothing;
 - old copies of the pages are cleaned up;
-- the account backup is a readable copy of the databases.
+- the account backup can be restored into empty databases, and never over existing rows;
+- a fresh server without a disk loads the newest stored bundle, and never replaces live data.
 """
 import io
 import sqlite3
@@ -13,6 +14,7 @@ import tarfile
 from datetime import datetime, timezone
 
 import pytest
+import sqlalchemy as sa
 from starlette.testclient import TestClient
 
 from tremor import backup, config, publish
@@ -40,6 +42,9 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setenv("TREMOR_RISK_MODEL", str(live / "riskmodel.npz"))
     monkeypatch.setenv("TREMOR_APP_DB_URL", f"sqlite:///{live / 'app.sqlite'}")
     monkeypatch.setenv("TREMOR_PUBLISH_TOKEN", TOKEN)
+    monkeypatch.delenv("TREMOR_WAITLIST_DB_URL", raising=False)
+    monkeypatch.delenv("TREMOR_BUNDLE_REPO", raising=False)
+    monkeypatch.delenv("TREMOR_GITHUB_TOKEN", raising=False)
     monkeypatch.setattr(settings, "SIGNUP_MODE", "open")
     from tremor.webapp.server import create_app
     return TestClient(create_app(), base_url="https://testserver", follow_redirects=False)
@@ -166,18 +171,49 @@ def test_bundle_without_pages_is_refused(server, tmp_path):
     assert send(server, b).status_code == 409
 
 
-def test_account_backup_is_a_readable_copy(server, tmp_path):
-    r = server.get("/account/signup/")
-    assert r.status_code == 200                       # creates the app database
+def test_account_backup_round_trip(server, tmp_path, monkeypatch):
+    from tremor import waitlist
+    from tremor.webapp import store
+    with store.engine().begin() as con:
+        con.execute(store.users.insert().values(email="dad@example.com", password_hash="x", plan="free",
+                                                created_at="2026-12-15T12:00:00Z"))
+    with waitlist.connect() as con:
+        waitlist.signup(con, "fan@example.com", consent=True)
     r = server.get("/internal/backup", headers={"Authorization": f"Bearer {TOKEN}"})
     assert r.status_code == 200
-    out = tmp_path / "restored"
-    with tarfile.open(fileobj=io.BytesIO(r.content), mode="r:gz") as tar:
-        assert "app.sqlite" in tar.getnames()
-        tar.extractall(out, filter="data")
-    con = sqlite3.connect(out / "app.sqlite")
-    assert con.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
-    con.close()
+    path = tmp_path / "backup.tar.gz"
+    path.write_bytes(r.content)
+    with tarfile.open(path, "r:gz") as tar:
+        assert sorted(tar.getnames()) == ["app.json", "waitlist.json"]
+    # Restore into two fresh, empty databases.
+    monkeypatch.setenv("TREMOR_APP_DB_URL", f"sqlite:///{tmp_path / 'new-app.sqlite'}")
+    monkeypatch.setenv("TREMOR_WAITLIST_DB_URL", f"sqlite:///{tmp_path / 'new-waitlist.sqlite'}")
+    publish.restore_backup(path)
+    with store.engine().begin() as con:
+        assert [u.email for u in con.execute(sa.select(store.users))] == ["dad@example.com"]
+    with waitlist.connect() as con:
+        assert con.execute("SELECT email FROM signups").fetchone()["email"] == "fan@example.com"
+    # Never over existing rows.
+    with pytest.raises(SystemExit):
+        publish.restore_backup(path)
+
+
+def test_fresh_server_loads_the_stored_bundle(server, tmp_path):
+    b = bundle(tmp_path, WEEK1[:2], "stored-day")
+
+    def fetch(dest):
+        dest.write_bytes(b.read_bytes())
+        return "live-20261215T000000Z.tar.gz"
+
+    assert publish.bootstrap(fetch) == "loaded live-20261215T000000Z.tar.gz"
+    assert "stored-day" in server.get("/").text
+    assert publish.bootstrap(fetch) == "already has data"          # never replaces live data
+    assert publish.bootstrap(lambda dest: None).startswith("already")
+
+
+def test_bootstrap_without_setup_does_nothing(server):
+    assert publish.bootstrap().startswith("no stored bundle")
+    assert not config.LEDGER_PATH.exists()
 
 
 def test_account_backups_are_thinned_like_ledger_backups():
@@ -187,3 +223,10 @@ def test_account_backups_are_thinned_like_ledger_backups():
     gone = backup.plan_prune(names + ["ledger-20260101T000000Z.sqlite.gz"], now, parse=publish.app_backup_time)
     assert gone == [names[0]]                         # older than 30 days and not its month's newest
     assert publish.app_backup_time("app-garbage.tar.gz.enc") is None
+
+
+def test_database_urls_are_accepted_as_hosts_print_them():
+    neon = "postgresql://u:p@ep-x.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    assert config.sqlalchemy_url(neon).startswith("postgresql+psycopg://u:p@ep-x")
+    assert config.sqlalchemy_url("postgres://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
+    assert config.sqlalchemy_url("sqlite:///x.sqlite") == "sqlite:///x.sqlite"

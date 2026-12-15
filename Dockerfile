@@ -20,8 +20,9 @@ COPY tremor ./tremor
 COPY reports ./reports
 COPY deploy/start.sh ./deploy/start.sh
 
-# Everything that must survive a restart lives on the persistent disk mounted at /data.
-# The code looks for its files in /app/data, so point that at the disk.
+# Working files (ledger copy, risk model, pages) live in /data. On Render's free plan
+# that folder is wiped on restart and refilled from the newest stored bundle; accounts
+# and the waitlist live in Postgres (Neon). The code looks in /app/data, so point it there.
 RUN ln -s /data /app/data && useradd --create-home --uid 1000 tremor
 ENV TREMOR_SITE_DIR=/data/site \
     TREMOR_TRUST_PROXY=1

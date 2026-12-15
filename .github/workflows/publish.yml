@@ -1,6 +1,7 @@
-# Sends the newest daily results to the live site by hand. Use it once right after
-# the first deploy, or whenever the server's pages need restoring. The daily job
-# already does this every evening on its own.
+# Sends the newest daily results to the live site by hand, and keeps them on the
+# private live-bundle release that a restarted server loads. Use it once right after
+# the first deploy, or whenever the pages need restoring. The daily job already does
+# this every evening on its own.
 name: Publish to live site
 
 on:
@@ -13,7 +14,7 @@ on:
 
 permissions:
   actions: read
-  contents: read
+  contents: write     # keeps the bundle on the private live-bundle release
 
 jobs:
   publish:
@@ -52,6 +53,7 @@ jobs:
       - name: Send it to the live site
         run: |
           python -m tremor.publish bundle "$RUNNER_TEMP/bundle.tar.gz"
+          python -m tremor.publish store "$RUNNER_TEMP/bundle.tar.gz"
           if [ "${{ inputs.force }}" = "true" ]; then
             python -m tremor.publish send --force "$RUNNER_TEMP/bundle.tar.gz"
           else

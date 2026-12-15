@@ -9,7 +9,9 @@ sends one compressed bundle to the server:
 
     python -m tremor.publish bundle out.tar.gz     # build the bundle from data/ and site_build/
     python -m tremor.publish send out.tar.gz       # send it to the server
+    python -m tremor.publish store out.tar.gz      # keep it on a private release (servers load it at start)
     python -m tremor.publish backup                # fetch, encrypt and store a copy of the accounts
+    python -m tremor.publish restore-db backup.tar.gz   # load a decrypted account backup into empty databases
 
 The server checks the bundle before using it (nothing outside the three names, the
 ledger's hash chain verifies, and the new ledger keeps every run the server
@@ -36,6 +38,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+import sqlalchemy as sa
+
 from . import backup, config, ledger
 
 ALLOWED_TOP = {"ledger.sqlite", "riskmodel.npz", "site"}
@@ -43,7 +47,6 @@ MAX_UPLOAD = int(os.environ.get("TREMOR_PUBLISH_MAX_MB", "400")) * 1024 * 1024
 MAX_UNPACKED = 4 * MAX_UPLOAD
 KEEP_SITES = 2                       # the live site plus the one before it
 APP_BACKUP_TAG = os.environ.get("TREMOR_APP_BACKUP_TAG", "app-backups")
-APP_FILES = ("app.sqlite", "waitlist.sqlite")
 
 _lock = threading.Lock()
 
@@ -179,28 +182,171 @@ def apply_bundle(bundle: Path, force: bool = False, refresh: bool = True) -> dic
         _lock.release()
 
 
-def app_backup_bytes() -> bytes:
-    """A consistent copy of the accounts and waitlist databases, as a tar.gz."""
-    files = {"app.sqlite": _app_db_path(), "waitlist.sqlite": config.WAITLIST_DB}
-    buf = io.BytesIO()
-    with tempfile.TemporaryDirectory() as tmp, tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for name, path in files.items():
-            if path is None or not path.exists():
+def _databases() -> dict[str, str]:
+    """Name -> SQLAlchemy URL of the two databases with personal data."""
+    from . import waitlist
+    from .webapp import settings
+    return {"app": settings.db_url(), "waitlist": waitlist.db_url()}
+
+
+def _engine_for(name: str, url: str) -> sa.Engine:
+    """Opening through the owning module creates any missing tables."""
+    from . import waitlist
+    from .webapp import store
+    return store.engine(url) if name == "app" else waitlist._engine(url)
+
+
+def _own_tables(name: str) -> list[str]:
+    """The tables each part owns. Both may share one Postgres database."""
+    from .webapp import store
+    return list(store.meta.tables) if name == "app" else ["signups"]
+
+
+def dump_database(url: str, only: list[str]) -> dict:
+    """Every row of the listed tables, as JSON-ready values. Works on SQLite and Postgres."""
+    eng = sa.create_engine(url)
+    try:
+        meta = sa.MetaData()
+        meta.reflect(eng, only=[t for t in only if sa.inspect(eng).has_table(t)])
+        out = {}
+        with eng.connect() as con:
+            for t in meta.sorted_tables:
+                cols = [c.name for c in t.columns]
+                rows = [list(r) for r in con.execute(sa.select(t))]
+                out[t.name] = {"columns": cols, "rows": rows}
+        return out
+    finally:
+        eng.dispose()
+
+
+def restore_database(name: str, url: str, tables: dict) -> dict:
+    """Load a dump into an EMPTY database (tables are created first). Refuses to
+    write over existing rows. Returns rows loaded per table."""
+    eng = _engine_for(name, url)
+    meta = sa.MetaData()
+    meta.reflect(eng, only=_own_tables(name))
+    loaded = {}
+    with eng.begin() as con:
+        for t in meta.sorted_tables:                     # parents before children
+            if t.name not in tables:
                 continue
-            copy = Path(tmp) / name
-            src, dst = sqlite3.connect(f"file:{path}?mode=ro", uri=True), sqlite3.connect(copy)
-            try:
-                src.backup(dst)
-            finally:
-                src.close(); dst.close()
-            tar.add(copy, arcname=name)
+            if con.execute(sa.select(sa.func.count()).select_from(t)).scalar():
+                raise SystemExit(f"table {t.name} already has rows; restore only into an empty database")
+            data = tables[t.name]
+            rows = [dict(zip(data["columns"], r)) for r in data["rows"]]
+            if rows:
+                con.execute(t.insert(), rows)
+            loaded[t.name] = len(rows)
+            if eng.dialect.name == "postgresql" and "id" in t.c and rows:
+                con.execute(sa.text(f"SELECT setval(pg_get_serial_sequence('{t.name}', 'id'), "
+                                    f"(SELECT MAX(id) FROM {t.name}))"))
+    return loaded
+
+
+def app_backup_bytes() -> bytes:
+    """All account and waitlist rows as JSON files in a tar.gz (app.json, waitlist.json)."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for name, url in _databases().items():
+            data = json.dumps({"database": name, "tables": dump_database(url, _own_tables(name))}).encode()
+            info = tarfile.TarInfo(f"{name}.json")
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
     return buf.getvalue()
 
 
-def _app_db_path() -> Path | None:
-    from .webapp import settings
-    url = settings.db_url()
-    return Path(url[len("sqlite:///"):]) if url.startswith("sqlite:///") else None
+def restore_backup(path: Path) -> None:
+    """Restore a decrypted backup (.tar.gz) into the databases set in the environment."""
+    with tarfile.open(path, "r:gz") as tar:
+        for m in tar.getmembers():
+            name = m.name.removesuffix(".json")
+            if name not in ("app", "waitlist") or not m.isfile():
+                continue
+            dump = json.loads(tar.extractfile(m).read())
+            url = _databases()[name]
+            print(name, restore_database(name, url, dump["tables"]))
+
+
+# ------------------------------------------------------------------ the newest bundle, kept on GitHub
+#
+# Hosts without a lasting disk (Render's free plan) lose the ledger, risk model and pages
+# whenever the server restarts. The daily job therefore also stores each bundle on a
+# private release, and a fresh server fetches the newest one when it starts.
+
+BUNDLE_TAG = os.environ.get("TREMOR_BUNDLE_TAG", "live-bundle")
+KEEP_BUNDLES = 5
+
+
+def bundle_name(now: datetime) -> str:
+    return f"live-{now.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}.tar.gz"
+
+
+class _BundleRelease(backup.GitHubRelease):
+    def create(self) -> None:
+        self._gh("-X", "POST", f"repos/{self.repo}/releases", "-f", f"tag_name={self.tag}",
+                 "-f", "name=Live site bundle", "-F", "prerelease=true",
+                 "-f", "body=The newest pages, ledger copy and risk model for the live server, "
+                       "which loads them when it starts. Rebuilt every evening; safe to lose.")
+
+
+def store_bundle(bundle: Path, now: datetime | None = None) -> str:
+    """Upload the bundle to the private release and keep only the newest few."""
+    now = now or datetime.now(timezone.utc)
+    rel = _BundleRelease(BUNDLE_TAG)
+    assets = rel.assets()
+    if assets is None:
+        rel.create()
+        assets = {}
+    name = bundle_name(now)
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / name
+        shutil.copyfile(bundle, copy)
+        rel.upload(copy)
+    keep = sorted([n for n in assets if n.startswith("live-")] + [name])[-KEEP_BUNDLES:]
+    for old in assets:
+        if old.startswith("live-") and old not in keep:
+            rel.delete(old)
+    print(f"Stored {name}")
+    return name
+
+
+def _fetch_newest_bundle(dest: Path) -> str | None:
+    """Download the newest stored bundle with a read-only GitHub token. None if not set up."""
+    import httpx
+    repo, tok = os.environ.get("TREMOR_BUNDLE_REPO", ""), os.environ.get("TREMOR_GITHUB_TOKEN", "")
+    if not repo or not tok:
+        return None
+    h = {"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json",
+         "X-GitHub-Api-Version": "2022-11-28"}
+    r = httpx.get(f"https://api.github.com/repos/{repo}/releases/tags/{BUNDLE_TAG}", headers=h, timeout=60)
+    r.raise_for_status()
+    assets = sorted((a for a in r.json()["assets"] if a["name"].startswith("live-")), key=lambda a: a["name"])
+    if not assets:
+        return None
+    a = assets[-1]
+    with httpx.stream("GET", a["url"], headers=h | {"Accept": "application/octet-stream"},
+                      follow_redirects=True, timeout=300) as resp:
+        resp.raise_for_status()
+        with open(dest, "wb") as f:
+            for chunk in resp.iter_bytes():
+                f.write(chunk)
+    return a["name"]
+
+
+def bootstrap(fetch=_fetch_newest_bundle) -> str:
+    """On a fresh server with no ledger yet, load the newest stored bundle."""
+    if config.LEDGER_PATH.exists():
+        return "already has data"
+    config.LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = config.LEDGER_PATH.parent / ".bootstrap.tar.gz"
+    try:
+        name = fetch(tmp)
+        if not name:
+            return "no stored bundle (TREMOR_BUNDLE_REPO / TREMOR_GITHUB_TOKEN not set, or none uploaded yet)"
+        apply_bundle(tmp)
+        return f"loaded {name}"
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ clients (in Actions)
@@ -297,12 +443,18 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("bundle"); b.add_argument("out", type=Path)
     s = sub.add_parser("send"); s.add_argument("bundle", type=Path); s.add_argument("--force", action="store_true")
+    st = sub.add_parser("store"); st.add_argument("bundle", type=Path)
     sub.add_parser("backup")
+    rd = sub.add_parser("restore-db"); rd.add_argument("path", type=Path)
     a = ap.parse_args()
     if a.cmd == "bundle":
         print(build_bundle(a.out))
     elif a.cmd == "send":
         print(json.dumps(send(a.bundle, force=a.force), indent=1))
+    elif a.cmd == "store":
+        store_bundle(a.bundle)
+    elif a.cmd == "restore-db":
+        restore_backup(a.path)
     else:
         fetch_backup()
 

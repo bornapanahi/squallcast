@@ -1,0 +1,31 @@
+# Render Blueprint for the live server (free plan). Setup steps: docs/hosting.md.
+# Render builds the Dockerfile and redeploys on every push to main.
+services:
+  - type: web
+    name: squallcast
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: TREMOR_SITE_NAME
+        value: Squallcast
+      - key: TREMOR_SIGNUP
+        value: invite
+      - key: TREMOR_BUNDLE_REPO
+        value: bornapanahi/tremor
+      # Asked for once, when the Blueprint is created. Never stored in the repository.
+      - key: TREMOR_SITE_URL          # https://<service name>.onrender.com
+        sync: false
+      - key: TREMOR_APP_DB_URL        # Neon connection string (postgresql+psycopg://...)
+        sync: false
+      - key: TREMOR_WAITLIST_DB_URL   # the same Neon connection string
+        sync: false
+      - key: TREMOR_PUBLISH_TOKEN
+        sync: false
+      - key: TREMOR_INVITE_CODE
+        sync: false
+      - key: TREMOR_GITHUB_TOKEN      # read-only GitHub token, to load the newest pages at startup
+        sync: false

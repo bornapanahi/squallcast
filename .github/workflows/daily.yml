@@ -39,7 +39,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TREMOR_SITE_URL: ${{ vars.TREMOR_SITE_URL || 'https://example.com' }}
       TREMOR_SITE_NAME: ${{ vars.TREMOR_SITE_NAME || 'Squallcast' }}
-      # Live server (docs/hosting.md). Until these secrets exist, the two publish steps are skipped.
+      # Live server (docs/hosting.md). Until these secrets exist, sending and account backups are skipped.
       TREMOR_PUBLISH_TOKEN: ${{ secrets.TREMOR_PUBLISH_TOKEN }}
       TREMOR_BACKUP_PASSPHRASE: ${{ secrets.TREMOR_BACKUP_PASSPHRASE }}
     steps:
@@ -84,11 +84,15 @@ jobs:
           key: prices-${{ github.run_id }}
 
       - name: Send the results to the live site
-        # The server checks the bundle and refuses it if the ledger would lose history.
-        if: success() && env.TREMOR_PUBLISH_TOKEN != ''
+        # The bundle is also kept on the private "live-bundle" release, which a restarted
+        # server loads by itself. The server refuses any ledger that would lose history.
+        if: success()
         run: |
           python -m tremor.publish bundle "$RUNNER_TEMP/bundle.tar.gz"
-          python -m tremor.publish send "$RUNNER_TEMP/bundle.tar.gz"
+          python -m tremor.publish store "$RUNNER_TEMP/bundle.tar.gz"
+          if [ -n "$TREMOR_PUBLISH_TOKEN" ]; then
+            python -m tremor.publish send "$RUNNER_TEMP/bundle.tar.gz"
+          fi
 
       - name: Back up accounts and waitlist from the live site (encrypted)
         if: always() && env.TREMOR_PUBLISH_TOKEN != '' && env.TREMOR_BACKUP_PASSPHRASE != ''
