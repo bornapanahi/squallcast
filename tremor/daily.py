@@ -75,6 +75,13 @@ def run(skip_ingest=False, forecast=True, site=True, processes=4, now=None, ml_k
         elif forecast:
             summary["run"] = f"already logged for {as_of}"
         summary["chain"] = ledger.verify_chain(lcon)
+    # Correlations and latest prices for the web app's portfolio figures. A failure
+    # here must never undo or block the forecast run above, so it is only logged.
+    try:
+        from .webapp import riskmodel
+        summary["riskmodel"] = str(riskmodel.save(riskmodel.build(as_of=end)))
+    except Exception:
+        log.exception("could not rebuild the correlation model; the web app keeps using the previous one")
     if site:
         from . import site as site_mod
         summary["site"] = str(site_mod.build())

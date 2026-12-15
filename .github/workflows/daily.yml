@@ -87,6 +87,7 @@ jobs:
           name: daily-${{ github.run_id }}
           path: |
             data/ledger.sqlite
+            data/riskmodel.npz
             site_build/
           retention-days: 90
           if-no-files-found: warn

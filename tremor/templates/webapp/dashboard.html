@@ -1,0 +1,52 @@
+{% extends "webapp/layout.html" %}
+{% block body %}
+<h1>Your portfolios</h1>
+{% if not data_ready %}
+<p class="flash error">Forecast data is not available right now, so figures cannot be shown. Your holdings are saved.</p>
+{% endif %}
+
+{% for x in alerts %}
+<div class="notice">
+  <p><strong>Change notice.</strong> {{ x.text }} This describes a change in the estimate. It is not a
+  prediction of direction and not a suggestion to act.</p>
+  <form method="post" action="/app/alerts/{{ x.a.id }}/read/" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="next" value="/app/">
+    <a href="/app/portfolios/{{ x.a.portfolio_id }}/">Open portfolio</a>
+    <button type="submit" class="link">Dismiss</button>
+  </form>
+</div>
+{% endfor %}
+
+{% for c in cards %}
+<a class="card pcard" href="/app/portfolios/{{ c.p.id }}/">
+  <h2>{{ c.p.name }}</h2>
+  {% if c.snap %}
+  <p class="score"><span class="big">{{ c.snap.score }}</span> / 100 · {{ c.snap.level }} estimated risk</p>
+  {% with value = c.snap.score %}{% include "webapp/_meter.html" %}{% endwith %}
+  <p>Estimated typical move next week: <strong>{{ c.snap.h['5'].sigma | swing }}</strong>{% if c.change %}, {{ c.change }} since the previous update{% endif %}.
+  <span class="small">Forecasts as of {{ c.snap.as_of | datew }}.</span></p>
+  {% elif c.n == 0 %}
+  <p>No holdings yet. Open it to add some.</p>
+  {% else %}
+  <p>Figures are not available yet.</p>
+  {% endif %}
+</a>
+{% else %}
+<p>You have no portfolio yet. Create one to see how much it is estimated to swing.</p>
+{% endfor %}
+
+{% if can_add %}
+<form method="post" action="/app/portfolios/" class="card form row">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="name">New portfolio name</label>
+  <input id="name" name="name" type="text" maxlength="60" required placeholder="For example: Retirement">
+  <button type="submit">Create portfolio</button>
+</form>
+{% else %}
+<p class="small">The {{ plan.label }} plan includes {{ plan.max_portfolios }} portfolio{{ '' if plan.max_portfolios == 1 else 's' }}.</p>
+{% endif %}
+
+<p class="small">{{ 'Figures refresh after every market day.' if plan.daily else 'On the Free plan, figures refresh once a week, using the last forecasts of the most recent completed week.' }}
+Risk scores are statistical estimates on a fixed scale that is the same for everyone.
+<a href="/methodology/portfolio-risk/">How they are calculated, and their limits</a>.</p>
+{% endblock %}

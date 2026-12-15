@@ -1,3 +1,11 @@
+# web app (accounts, portfolios)
+starlette
+uvicorn
+python-multipart
+httpx
+sqlalchemy
+argon2-cffi
+# forecasting engine and scorecard
 numpy
 pandas
 scipy

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block head %}
+<link rel="stylesheet" href="/static/app.css">
+{% endblock %}
+{% block content %}
+<nav class="app" aria-label="App">
+  <a href="/market/"{% if page.path == '/market/' %} aria-current="page"{% endif %}>Market risk</a>
+  {% if user %}
+  <a href="/app/"{% if page.path.startswith('/app/') %} aria-current="page"{% endif %}>Your portfolios</a>
+  <a href="/account/"{% if page.path == '/account/' %} aria-current="page"{% endif %}>Account</a>
+  <form method="post" action="/account/logout/" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <button type="submit" class="link">Sign out</button>
+  </form>
+  {% else %}
+  <a href="/methodology/portfolio-risk/"{% if page.path == '/methodology/portfolio-risk/' %} aria-current="page"{% endif %}>Portfolio risk method</a>
+  <a href="/account/login/"{% if page.path == '/account/login/' %} aria-current="page"{% endif %}>Sign in</a>
+  {% endif %}
+</nav>
+{% if message %}<p class="flash" role="status">{{ message }}</p>{% endif %}
+{% if error %}<p class="flash error" role="alert">{{ error }}</p>{% endif %}
+{% block body %}{% endblock %}
+{% endblock %}
