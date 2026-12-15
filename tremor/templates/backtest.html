@@ -9,7 +9,7 @@ it includes the places where the method did badly.</p>
 <section>
   <h2>{{ horizon_labels[h] }}</h2>
   <p>{{ b.n_obs | int }} forecasts over {{ b.n_days | int }} trading days and {{ b.n_tickers | int }} stocks and ETFs.</p>
-  <table>
+  <div class="table-wrap"><table>
     <thead><tr><th scope="col">Model</th><th scope="col">Forecast error (QLIKE)</th><th scope="col">vs GARCH</th>
       <th scope="col">Likely real?</th><th scope="col">Inside 90% range</th><th scope="col">Worst year</th></tr></thead>
     <tbody>
@@ -22,14 +22,14 @@ it includes the places where the method did badly.</p>
       </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% if b.etf_blend is not none %}
   <p>ETFs only: the blend had {{ b.etf_blend | pct(1, True) }} error vs GARCH
   ({{ 'likely real' if (b.etf_blend_t | abs) >= 2 else 'not distinguishable from luck' }}).{% if (b.etf_blend_t | abs) < 2 %} At this horizon the edge comes almost entirely from single stocks.{% endif %}</p>
   {% endif %}
   <details><summary>Year by year: blend vs GARCH</summary>
-  <table><thead><tr><th scope="col">Year</th><th scope="col">Blend</th><th scope="col">HAR alone</th><th scope="col">LightGBM alone</th></tr></thead>
-  <tbody>{% for y in b.years %}<tr><td>{{ y.year }}</td><td>{{ y.blend | pct(1, True) }}</td><td>{{ y.har | pct(1, True) }}</td><td>{{ y.lgbm | pct(1, True) }}</td></tr>{% endfor %}</tbody></table>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Year</th><th scope="col">Blend</th><th scope="col">HAR alone</th><th scope="col">LightGBM alone</th></tr></thead>
+  <tbody>{% for y in b.years %}<tr><td>{{ y.year }}</td><td>{{ y.blend | pct(1, True) }}</td><td>{{ y.har | pct(1, True) }}</td><td>{{ y.lgbm | pct(1, True) }}</td></tr>{% endfor %}</tbody></table></div>
   <p class="small">Negative means lower error than GARCH that year.</p>
   </details>
 </section>

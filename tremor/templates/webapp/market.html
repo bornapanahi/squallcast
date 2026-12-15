@@ -1,5 +1,6 @@
 {% extends "webapp/layout.html" %}
 {% block body %}
+{% from "_viz.html" import gauge, range_bar, level_chip %}
 <h1>Market risk today</h1>
 <p class="lede">How much stocks, bonds and gold are estimated to swing over the next week and month.
 These are estimates of the size of moves, not of their direction, and they are the same for every visitor.</p>
@@ -7,12 +8,18 @@ These are estimates of the size of moves, not of their direction, and they are t
 <p>No forecasts have been logged yet.</p>
 {% else %}
 {% if o.market %}
-<section class="stats">
-  <div class="stat"><span class="big">{{ o.market.score }}<span class="unit"> / 100</span></span>
-    {% with value = o.market.score %}{% include "webapp/_meter.html" %}{% endwith %}
-    <span>S&amp;P 500 risk score: {{ o.market.level | lower }}</span></div>
-  <div class="stat"><span class="big">{{ o.market.sigma5 | swing }}</span><span>S&amp;P 500, estimated typical move next week</span></div>
-  <div class="stat"><span class="big">{{ o.market.sigma21 | swing }}</span><span>S&amp;P 500, estimated typical move next month</span></div>
+{% set m = o.market %}
+<section class="risk-panel" aria-labelledby="mkt-title">
+  <div>
+    <h2 class="who" id="mkt-title">S&amp;P 500 risk score</h2>
+    <p class="score-line"><span class="score-num">{{ m.score }}</span><span class="score-of">out of 100</span>{{ level_chip(m.level) }}</p>
+    {{ gauge(m.score, m.level) }}
+  </div>
+  <dl>
+    <div><dt>Estimated typical move, next week</dt><dd>{{ m.sigma5 | swing }}</dd></div>
+    <div><dt>Estimated typical move, next month</dt><dd>{{ m.sigma21 | swing }}</dd></div>
+    <div><dt>90% range, next week</dt><dd>{{ range_bar(m.range5[0], m.range5[1], [m.range5[1], 0 - m.range5[0]] | max * 1.6) }}</dd></div>
+  </dl>
 </section>
 {% endif %}
 <p class="small">From forecasts logged after the market close on {{ o.as_of | datew }}. Every forecast is timestamped
@@ -21,30 +28,37 @@ and later checked on the <a href="/scorecard/">public scorecard</a>.</p>
 <h2 class="section">In plain English</h2>
 {% for s in text %}<p>{{ s }}</p>{% endfor %}
 {% if spark %}
-<svg class="spark" viewBox="0 0 {{ spark.width }} {{ spark.height }}" role="img"
-     aria-label="S&amp;P 500 estimated typical one-week move since tracking began, from {{ spark.lo | pct }} to {{ spark.hi | pct }}">
-  <polyline points="{{ spark.points }}"></polyline>
-  <circle cx="{{ spark.last[0] | round(1) }}" cy="{{ spark.last[1] | round(1) }}" r="3"></circle>
-</svg>
-<p class="small">S&amp;P 500 estimated typical one-week move for each of the {{ o.n_runs }} daily runs logged so far.</p>
+<figure class="trend">
+  <div class="frame">
+    <div class="yl" aria-hidden="true"><span>{{ spark.hi | pct }}</span><span>{{ spark.lo | pct }}</span></div>
+    <svg class="spark" viewBox="0 0 {{ spark.width }} {{ spark.height }}" role="img"
+         aria-label="S&amp;P 500 estimated typical one-week move since tracking began, from {{ spark.lo | pct }} to {{ spark.hi | pct }}">
+      <polyline points="{{ spark.points }}"></polyline>
+      <circle cx="{{ spark.last[0] | round(1) }}" cy="{{ spark.last[1] | round(1) }}" r="3"></circle>
+    </svg>
+  </div>
+  <figcaption>S&amp;P 500 estimated typical one-week move for each of the {{ o.n_runs }} daily runs logged so far.</figcaption>
+</figure>
 {% endif %}
 
 {% macro table(rows, caption, first) %}
-<table class="market">
+{% set ns = namespace(m5=0) %}
+{% for r in rows %}{% set ns.m5 = [ns.m5, r.range5[1], 0 - r.range5[0]] | max %}{% endfor %}
+<div class="table-wrap"><table class="market">
   <caption>{{ caption }}</caption>
   <thead><tr><th scope="col">{{ first }}</th><th scope="col">Risk score</th><th scope="col">Typical move, 1 week</th>
     <th scope="col">90% range, 1 week</th><th scope="col">90% range, 1 month</th><th scope="col">Change in a week</th></tr></thead>
   <tbody>
   {% for r in rows %}
   <tr><th scope="row">{{ r.label }} <span class="small">{{ r.ticker }}</span></th>
-    <td>{{ r.score }} <span class="small">{{ r.level | lower }}</span></td>
+    <td><span class="score-cell"><b>{{ r.score }}</b>{{ level_chip(r.level) }}</span></td>
     <td>{{ r.sigma5 | swing }}</td>
-    <td>{{ r.range5[0] | signed }} to {{ r.range5[1] | signed }}</td>
+    <td><div class="range-cell">{{ range_bar(r.range5[0], r.range5[1], ns.m5, compact=True) }}<span>{{ r.range5[0] | signed }} to {{ r.range5[1] | signed }}</span></div></td>
     <td>{{ r.range21[0] | signed }} to {{ r.range21[1] | signed }}</td>
     <td>{% if r.change is none %}n/a{% else %}{{ r.change | signed(0) }}{% endif %}</td></tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endmacro %}
 
 <h2 class="section">Major funds</h2>
@@ -55,7 +69,7 @@ and later checked on the <a href="/scorecard/">public scorecard</a>.</p>
 
 <p class="small">"Typical move" is one standard deviation: if the estimate is right, about two periods in three see a
 smaller move. A 90% range is expected to be missed about one time in ten, and more often during market shocks.
-"Change in a week" compares the one-week estimate with the one made five trading days earlier; it shows n/a until
+The bars in each table share one scale, centred on no change. "Change in a week" compares the one-week estimate with the one made five trading days earlier; it shows n/a until
 enough runs have been logged. The risk score is a fixed 0 to 100 scale, explained on the
 <a href="/methodology/portfolio-risk/">method page</a>.</p>
 {% endif %}

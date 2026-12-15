@@ -7,28 +7,41 @@
 </script>
 {% endblock %}
 {% block content %}
+{% from "_viz.html" import gauge, range_bar, level_chip %}
 <section class="hero">
-  <p class="kicker">Risk weather for your portfolio</p>
-  <h1>How risky is your portfolio right now, and is that changing?</h1>
-  <p class="lede">{{ site_name }} estimates how much your stocks and funds could swing over the next week and the
-  next month, and tells you in plain English when that changes. It doesn't pick stocks or guess which way prices
-  will go. It measures risk, and it publishes a public record of how its estimates turned out.</p>
-  <div id="join">{% include "_waitlist_form.html" %}</div>
+  <div>
+    <p class="kicker">Risk weather for your portfolio</p>
+    <h1>How risky is your portfolio right now, and is that changing?</h1>
+    <p class="lede">{{ site_name }} estimates how much your stocks and funds could swing over the next week and the
+    next month, and tells you in plain English when that changes. It doesn't pick stocks or guess which way prices
+    will go. It measures risk, and it publishes a public record of how its estimates turned out.</p>
+    <div id="join">{% include "_waitlist_form.html" %}</div>
+  </div>
+  <aside class="example" aria-labelledby="example-title">
+    <p class="tag">Example with made-up numbers</p>
+    <h2 id="example-title">A sample portfolio of 8 holdings</h2>
+    <p class="score-line"><span class="score-num">46</span><span class="small">out of 100</span>{{ level_chip("Moderate") }}</p>
+    {{ gauge(46, "Moderate") }}
+    <p>In a typical week this portfolio moves about <strong>2.1%</strong> either way. In a rough week, 9 times
+    in 10 it should stay inside this range:</p>
+    {{ range_bar(-3.4, 3.5, 6, "Example 90% range for one week: −3.4% to +3.5%") }}
+    <p class="kv"><span>Compared with last week</span><strong>Up from 41</strong></p>
+  </aside>
 </section>
 
 <h2 class="section">What you'll get</h2>
 <p>We're building the app now. Join the waitlist to hear when it opens. Planned features:</p>
-<div class="cards">
-  <div class="card"><h3>A risk score for your whole portfolio</h3>
+<div class="features">
+  <div class="feature"><h3>A risk score for your whole portfolio</h3>
     <p>Add your holdings and see one number for how much the whole portfolio is likely to move, not just each
     stock on its own. Holdings that tend to move together add up to more risk than they look.</p></div>
-  <div class="card"><h3>A realistic bad-week range</h3>
+  <div class="feature"><h3>A realistic bad-week range</h3>
     <p>A range of how much the portfolio could gain or lose in a typical week and in a rough one, in
     dollars and percent, so the numbers mean something before a big drop instead of after.</p></div>
-  <div class="card"><h3>Alerts when expected swings change</h3>
+  <div class="feature"><h3>Alerts when expected swings change</h3>
     <p>A short note when the estimated risk of your portfolio rises or falls by a meaningful amount, with the
     holdings that caused it.</p></div>
-  <div class="card"><h3>Plain English, every time</h3>
+  <div class="feature"><h3>Plain English, every time</h3>
     <p>No jargon walls. Each number comes with a sentence on what it means and what it can't tell you.</p></div>
 </div>
 
@@ -69,7 +82,11 @@ estimates work, and the scorecard will say so until then.</p>
   <p>It's used only to tell you about the launch and to send an occasional market risk recap. It's never sold
   or shared for marketing, and unsubscribing deletes it. See the <a href="/privacy/">privacy policy</a>.</p></details>
 
-<h2 class="section">Who's building it</h2>
-<p>{{ site_name }} is built by {{ founder_name }}, a computer science student, starting with a parent's
-portfolio as the first real test. <a href="/about/">Read the story and how it's built</a>.</p>
+<h2 class="section">Built for one investor first</h2>
+<p>{{ site_name }} is being built for {{ founder_name }}'s father, who manages his own investments and will be its
+first user. It answers the question every self-directed investor has: how risky is my portfolio right now, and
+is that changing? Most tools answer with last year's numbers, or skip the question and offer stock picks.</p>
+<p>It isn't owned by a bank, broker or fund, and it earns nothing from what anyone buys or sells. The method is
+published in full, and every forecast is timestamped and checked in public.
+<a href="/about/">Read the full story</a>.</p>
 {% endblock %}
