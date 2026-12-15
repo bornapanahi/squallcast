@@ -75,6 +75,14 @@ def run(skip_ingest=False, forecast=True, site=True, processes=4, now=None, ml_k
         elif forecast:
             summary["run"] = f"already logged for {as_of}"
         summary["chain"] = ledger.verify_chain(lcon)
+        # The weekly recap (written on Fridays). Like the risk model below, a failure here
+        # must never undo or block the forecast run, so it is only logged.
+        try:
+            from . import recap
+            summary["recap"] = recap.publish_due(lcon, now=now if fixed_clock else ledger.utc_now(),
+                                                 code_version=code_version())
+        except Exception:
+            log.exception("could not write the weekly recap; it will be retried on the next run")
     # Correlations and latest prices for the web app's portfolio figures. A failure
     # here must never undo or block the forecast run above, so it is only logged.
     try:

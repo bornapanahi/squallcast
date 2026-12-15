@@ -1,0 +1,10 @@
+.git
+.github
+data
+site_build
+tests
+docs
+**/__pycache__
+**/*.pyc
+.pytest_cache
+reports/*.parquet

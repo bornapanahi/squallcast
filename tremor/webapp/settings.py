@@ -20,7 +20,7 @@ def db_url() -> str:
     """Where accounts and portfolios are stored. SQLite by default. To move to
     Postgres later, set TREMOR_APP_DB_URL=postgresql+psycopg://user:pass@host/dbname
     (the code uses SQLAlchemy, which speaks both)."""
-    return os.environ.get("TREMOR_APP_DB_URL", f"sqlite:///{config.DATA_DIR / 'app.sqlite'}")
+    return config.sqlalchemy_url(os.environ.get("TREMOR_APP_DB_URL") or f"sqlite:///{config.DATA_DIR / 'app.sqlite'}")
 
 
 # Cookies are marked Secure (sent over HTTPS only) unless TREMOR_DEV=1.

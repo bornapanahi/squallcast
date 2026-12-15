@@ -58,3 +58,12 @@ SMTP_USER = _os.environ.get("TREMOR_SMTP_USER", "")
 SMTP_PASSWORD = _os.environ.get("TREMOR_SMTP_PASSWORD", "")
 MAIL_FROM = _os.environ.get("TREMOR_MAIL_FROM", "")
 OUTBOX_DIR = Path(_os.environ.get("TREMOR_OUTBOX_DIR", DATA_DIR / "outbox"))
+
+
+def sqlalchemy_url(url: str) -> str:
+    """Accept a database URL exactly as hosts print it. Neon and others give
+    postgresql://... (or postgres://...); SQLAlchemy needs the driver named."""
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url

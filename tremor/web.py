@@ -73,7 +73,8 @@ async def join(request: Request) -> HTMLResponse:
     # A hidden field real people never see or fill in. Bots fill in every field.
     if form.get("website"):
         return _page(request, "Check your inbox", "Check your inbox", CHECK_INBOX)
-    ip = request.client.host if request.client else "unknown"
+    from .webapp.views import client_ip       # honours TREMOR_TRUST_PROXY behind the host's proxy
+    ip = client_ip(request)
     if _too_many(ip):
         return _page(request, "Too many tries", "Too many tries",
                      "Too many signups from this connection in the last hour. Please try again later.", 429)

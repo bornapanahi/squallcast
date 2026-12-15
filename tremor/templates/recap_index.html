@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block head %}
+{% endblock %}
+{% block content %}
+{% from "_viz.html" import level_chip, sg %}
+<h1>Weekly market risk recap</h1>
+<p class="lede">Every Friday after the market close: how large the estimated swings in US stocks are, whether that
+is changing, which sectors and funds changed most, and how our forecasts scored, good or bad.</p>
+<p class="small">Written automatically from the <a href="/scorecard/log/">forecast log</a>, the same for every reader,
+and never edited after publishing. Follow it in a feed reader: <a href="/recap/feed.xml">Atom feed</a>.</p>
+{% if recaps %}
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Week ending</th><th scope="col">US market risk (SPY)</th>
+    <th scope="col" class="num">Swing vs previous</th><th scope="col" class="num">One-week ranges held</th></tr></thead>
+  <tbody>
+  {% for r in recaps %}
+    <tr><th scope="row"><a href="/recap/{{ r.week_end }}/">{{ r.week_end | date }}</a></th>
+      <td>{% if r.market %}{{ level_chip(r.market.level) }} <span class="small">{{ r.market.score }}</span>{% else %}n/a{% endif %}</td>
+      <td class="num">{{ sg(r.market.change * 100) if r.market and r.market.change is not none else 'n/a' }}</td>
+      <td class="num">{% if r.scored[0].n %}{{ r.scored[0].coverage | pct }} <span class="small">of {{ r.scored[0].n | int }}</span>{% else %}none scored yet{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p>The first recap will appear after the market close on the first Friday of live tracking.</p>
+{% endif %}
+{% endblock %}

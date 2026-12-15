@@ -130,16 +130,18 @@ Known gaps, to fix before a public launch:
 | `TREMOR_DEV` | `1` on your own computer only | `0` |
 | `TREMOR_TRUST_PROXY` | `1` only behind your own reverse proxy | `0` |
 
-## Moving to Postgres later
+## Postgres
 
-The accounts database is written with SQLAlchemy, so the move is: create a Postgres database,
-`pip install "psycopg[binary]"`, set `TREMOR_APP_DB_URL=postgresql+psycopg://...`, and copy the rows
-across. This has not been tried against a real Postgres server yet. Add Alembic for schema changes
-at the same time. The forecast ledger stays in SQLite (it is a single-writer, append-only file).
+Accounts and the waitlist run on SQLite on your computer and on Postgres (Neon) in production: set
+`TREMOR_APP_DB_URL` and `TREMOR_WAITLIST_DB_URL` to the connection string, pasted as the host prints it.
+`tests/test_postgres.py` runs sign-up, portfolios, the waitlist and a backup restore against a real
+Postgres when `TREMOR_TEST_DATABASE_URL` is set. Copy rows between databases with the backup and
+`python -m tremor.publish restore-db`. Add Alembic before changing table layouts once there are real
+users. The forecast ledger stays in SQLite (it is a single-writer, append-only file).
 
-## Deployment notes (hosting is still undecided)
+## Deployment
 
-The server needs three files kept fresh: the ledger, `riskmodel.npz` (the daily job now builds it and
-attaches it to each workflow run) and the built site. After each daily run, run
-`python -m tremor.webapp.admin refresh` on the server so history builds up and notices are raised even
-when nobody signs in. Back up `data/app.sqlite`: it is the only file with personal data.
+See [hosting.md](hosting.md). The daily job sends the ledger, `riskmodel.npz` and the built pages to
+the server, which then refreshes every portfolio (so history builds up and notices are raised even
+when nobody signs in). `data/app.sqlite` is the only file with personal data; it is backed up daily
+(an encrypted copy on GitHub every weekday evening). In production, accounts are in Postgres (Neon).

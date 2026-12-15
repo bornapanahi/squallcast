@@ -429,3 +429,7 @@ aside.note p { margin: 6px 0; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print { header.site nav, .cta-link, nav.app, form { display: none; } body { background: #fff; } }
+
+/* Weekly recap: links to the previous and next week */
+.recap-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin: 28px 0 0;
+  padding-top: 16px; border-top: 1px solid var(--line); }
