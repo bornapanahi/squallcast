@@ -264,3 +264,13 @@ def test_server_imports_cleanly_on_its_own(module):
     code = f"import {module} as m; print(type(m.app).__name__)"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and out.stdout.strip() == "Starlette", out.stderr[-500:]
+
+
+def test_contact_email_shown_when_set_and_hidden_when_empty(env, monkeypatch):
+    monkeypatch.setattr(config, "CONTACT_EMAIL", "hello@example.org")
+    site.build()
+    for path in ("about", "privacy"):
+        assert 'href="mailto:hello@example.org"' in (config.SITE_DIR / path / "index.html").read_text()
+    monkeypatch.setattr(config, "CONTACT_EMAIL", "")
+    site.build()
+    assert "mailto:" not in (config.SITE_DIR / "about" / "index.html").read_text()
