@@ -39,3 +39,21 @@ SITE_NAME = _os.environ.get("TREMOR_SITE_NAME", "Tremor")
 SITE_URL = _os.environ.get("TREMOR_SITE_URL", "https://example.com").rstrip("/")
 
 MARKET_TZ = "America/New_York"
+
+# ------------------------------------------------ landing page and waitlist
+# Who is behind the site (shown on the About page; real names build trust on finance sites).
+FOUNDER_NAME = _os.environ.get("TREMOR_FOUNDER_NAME", "Borna")
+# Public contact address for privacy requests. Leave empty until a domain mailbox exists.
+CONTACT_EMAIL = _os.environ.get("TREMOR_CONTACT_EMAIL", "")
+
+# Waitlist signups live in their own small SQLite file, separate from prices and the ledger.
+WAITLIST_DB = Path(_os.environ.get("TREMOR_WAITLIST_DB", DATA_DIR / "waitlist.sqlite"))
+
+# Outgoing email (the confirmation link). Any SMTP provider works. If SMTP_HOST is
+# empty, emails are written to data/outbox/ instead of being sent (for local testing).
+SMTP_HOST = _os.environ.get("TREMOR_SMTP_HOST", "")
+SMTP_PORT = int(_os.environ.get("TREMOR_SMTP_PORT", "587"))
+SMTP_USER = _os.environ.get("TREMOR_SMTP_USER", "")
+SMTP_PASSWORD = _os.environ.get("TREMOR_SMTP_PASSWORD", "")
+MAIL_FROM = _os.environ.get("TREMOR_MAIL_FROM", "")
+OUTBOX_DIR = Path(_os.environ.get("TREMOR_OUTBOX_DIR", DATA_DIR / "outbox"))

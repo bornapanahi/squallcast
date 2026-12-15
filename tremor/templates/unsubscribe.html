@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Unsubscribe</h1>
+{% if token %}
+<p class="lede">Click below to remove your email address from our list. It will be deleted, and you won't hear
+from us again.</p>
+<form method="post" action="/waitlist/unsubscribe/">
+  <input type="hidden" name="t" value="{{ token }}">
+  <button type="submit">Unsubscribe me</button>
+</form>
+{% else %}
+<p class="lede">This link is missing its code. Please use the unsubscribe link from one of our emails.</p>
+{% endif %}
+{% endblock %}

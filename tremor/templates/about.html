@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block head %}
+<script type="application/ld+json">
+{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+     {"@type": "ListItem", "position": 1, "name": "Home", "item": site_url ~ "/"},
+     {"@type": "ListItem", "position": 2, "name": "About", "item": page.url}]} | tojson }}
+</script>
+{% endblock %}
+{% block content %}
+<h1>About {{ site_name }}</h1>
+<p class="lede">An honest risk tool for everyday investors, built in the open.</p>
+
+<h2>Why it exists</h2>
+<p>I'm {{ founder_name }}, a computer science student. I started {{ site_name }} for my father, who manages his
+own investments and kept asking a simple question: how risky is my portfolio right now, and is that getting
+better or worse? Most tools answer with last year's numbers, or skip the question and offer stock picks. I wanted
+forward-looking estimates, explained in plain English, with a public record of how often they turned out right.</p>
+
+<h2>How it's built</h2>
+<ul>
+  <li><strong>Data.</strong> Daily prices for the S&amp;P 500 and about 40 major ETFs, going back to 2005.</li>
+  <li><strong>Models.</strong> Standard volatility models (GARCH and a HAR regression) plus a machine-learning
+    model, averaged. In testing, the average did better than any single model; the machine-learning model alone
+    did not reliably beat the textbook baseline, and we say so.</li>
+  <li><strong>Testing.</strong> Walk-forward only: every historical estimate used only data available on its
+    day. See the <a href="/scorecard/backtest/">backtest results</a>.</li>
+  <li><strong>Live record.</strong> Since going live, every forecast is timestamped before the next market open
+    and scored afterwards. See the <a href="/scorecard/">scorecard</a> and
+    <a href="/scorecard/methodology/">how it works</a>.</li>
+</ul>
+
+<h2>What it isn't</h2>
+<p>{{ site_name }} is not a financial adviser and doesn't make recommendations. It estimates how much prices
+may move, not which way. Those estimates are wrong some of the time by design (a 90% range misses about one time
+in ten), and more often during market shocks.</p>
+
+{% if contact_email %}
+<h2>Contact</h2>
+<p>Questions, corrections or press: <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.</p>
+{% endif %}
+{% endblock %}

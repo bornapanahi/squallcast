@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>{{ heading }}</h1>
+<p class="lede">{{ body }}</p>
+{% if form %}{% include "_waitlist_form.html" %}{% endif %}
+<p><a href="/">Back to the home page</a> · <a href="/scorecard/">See the live scorecard</a></p>
+{% endblock %}

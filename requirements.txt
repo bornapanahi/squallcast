@@ -7,3 +7,8 @@ lightgbm
 lxml
 pytest
 pyarrow
+jinja2
+starlette
+uvicorn
+python-multipart
+httpx

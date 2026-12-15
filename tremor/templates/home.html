@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block head %}
+<script type="application/ld+json">
+{{ [{"@context": "https://schema.org", "@type": "Organization", "name": site_name, "url": site_url ~ "/",
+     "founder": {"@type": "Person", "name": founder_name}},
+    {"@context": "https://schema.org", "@type": "WebSite", "name": site_name, "url": site_url ~ "/"}] | tojson }}
+</script>
+{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>How risky is your portfolio right now, and is that changing?</h1>
+  <p class="lede">{{ site_name }} estimates how much your stocks and funds could swing over the next week and the
+  next month, and tells you in plain English when that changes. It doesn't pick stocks or guess which way prices
+  will go. It measures risk, and it publishes a public record of how its estimates turned out.</p>
+  <div id="join">{% include "_waitlist_form.html" %}</div>
+</section>
+
+<h2 class="section">What you'll get</h2>
+<p>We're building the app now. Join the waitlist to hear when it opens. Planned features:</p>
+<div class="cards">
+  <div class="card"><h3>A risk score for your whole portfolio</h3>
+    <p>Add your holdings and see one number for how much the whole portfolio is likely to move, not just each
+    stock on its own. Holdings that tend to move together add up to more risk than they look.</p></div>
+  <div class="card"><h3>A realistic bad-week range</h3>
+    <p>A range of how much the portfolio could gain or lose in a typical week and in a rough one, in
+    dollars and percent, so the numbers mean something before a big drop instead of after.</p></div>
+  <div class="card"><h3>Alerts when expected swings change</h3>
+    <p>A short note when the estimated risk of your portfolio rises or falls by a meaningful amount, with the
+    holdings that caused it.</p></div>
+  <div class="card"><h3>Plain English, every time</h3>
+    <p>No jargon walls. Each number comes with a sentence on what it means and what it can't tell you.</p></div>
+</div>
+
+<h2 class="section">How it's different</h2>
+<ul class="points">
+  <li><strong>Ranges, not predictions.</strong> Nobody can reliably say where prices are headed. How much they're
+    likely to move is easier to estimate and more useful for understanding risk.</li>
+  <li><strong>A public, timestamped scorecard.</strong> Every daily forecast is logged before the next market
+    open and checked after the fact, for about 540 stocks and ETFs. The misses stay up alongside the hits.</li>
+  <li><strong>No picks, no ads, no broker links.</strong> We don't earn anything from what you buy or sell.</li>
+  <li><strong>The same method for everyone.</strong> Every user sees estimates made the same way, explained in
+    full on the <a href="/scorecard/methodology/">methodology page</a>.</li>
+</ul>
+
+<h2 class="section">Check our track record first</h2>
+{% if started %}
+<p>Live tracking started with the market close of <strong>{{ started | date }}</strong>, with
+{{ runs | length }} daily run{{ '' if runs | length == 1 else 's' }} logged so far. It takes months of results
+before anyone, us included, can judge how well the estimates work, and the scorecard says so until then.</p>
+{% else %}
+<p>Live tracking starts soon. It takes months of results before anyone, us included, can judge how well the
+estimates work, and the scorecard will say so until then.</p>
+{% endif %}
+<p><a class="button-link" href="/scorecard/">See the live scorecard</a>
+<a href="/scorecard/backtest/">or the 19-year backtest, including where it did badly</a></p>
+
+<h2 class="section">Questions</h2>
+<details><summary>Is this investment advice?</summary>
+  <p>No. {{ site_name }} gives statistical estimates of how much prices may move. It doesn't tell anyone what to
+  buy, sell or hold, and it doesn't know your goals or situation.</p></details>
+<details><summary>Can it predict a crash?</summary>
+  <p>No. No model here sees sudden shocks coming. The estimates react after volatility starts rising, and during
+  crises real moves fall outside the ranges more often than usual. The scorecard shows those misses.</p></details>
+<details><summary>What will it cost?</summary>
+  <p>The public scorecard and a market risk overview will always be free, along with one small portfolio
+  updated weekly. A paid plan with daily updates and alerts is planned. Nothing is charged before launch.</p></details>
+<details><summary>What happens to my email address?</summary>
+  <p>It's used only to tell you about the launch and to send an occasional market risk recap. It's never sold
+  or shared for marketing, and unsubscribing deletes it. See the <a href="/privacy/">privacy policy</a>.</p></details>
+
+<h2 class="section">Who's building it</h2>
+<p>{{ site_name }} is built by {{ founder_name }}, a computer science student, starting with a parent's
+portfolio as the first real test. <a href="/about/">Read the story and how it's built</a>.</p>
+{% endblock %}

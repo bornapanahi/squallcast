@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block head %}
+<script type="application/ld+json">
+{{ {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+     {"@type": "ListItem", "position": 1, "name": "Home", "item": site_url ~ "/"},
+     {"@type": "ListItem", "position": 2, "name": "Privacy", "item": page.url}]} | tojson }}
+</script>
+{% endblock %}
+{% block content %}
+<h1>Privacy policy</h1>
+<p class="lede">Short version: we collect as little as we can, we never sell it, and you can delete it with one
+click.</p>
+<p class="small">Last updated {{ privacy_updated | date }}.</p>
+
+<h2>What we collect</h2>
+<p>If you join the waitlist we store:</p>
+<ul>
+  <li>your email address;</li>
+  <li>the exact consent wording you agreed to and when;</li>
+  <li>when we sent your confirmation email and when you confirmed;</li>
+  <li>which page of this site you signed up on.</li>
+</ul>
+<p>The site sets no cookies and runs no advertising or tracking scripts. Like any website, our hosting provider
+may briefly keep standard server logs (such as IP addresses) to keep the service secure and running.</p>
+
+<h2>What we use it for</h2>
+<p>Only to email you about the launch of {{ site_name }} and to send an occasional plain-English market risk
+recap. We don't sell, rent or share your address with anyone for their marketing. The only other company that
+handles it is the email service that delivers our messages.</p>
+
+<h2>How long we keep it</h2>
+<ul>
+  <li>If you don't confirm your signup within {{ pending_days }} days, your address is deleted automatically.</li>
+  <li>If you unsubscribe, your address is deleted straight away. We don't keep a copy.</li>
+</ul>
+
+<h2>Your choices</h2>
+<p>Every email we send has a one-click unsubscribe link.{% if contact_email %} You can also ask us what we hold
+about you, or ask us to correct or delete it, by writing to <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.{% endif %}</p>
+{% endblock %}

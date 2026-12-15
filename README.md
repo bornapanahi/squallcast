@@ -37,6 +37,10 @@ python -m tremor.ingest --days 10   # daily top-up
 | `tremor/site.py`, `tremor/templates/` | Builds the public scorecard pages (static HTML) |
 | `tremor/daily.py` | The daily job: top up prices, score, forecast, rebuild the site |
 | `tests/test_live_scorecard.py` | Ledger, scoring, live-equals-backtest and site tests |
+| `tremor/waitlist.py` | Email waitlist: double opt-in, consent record, one-click unsubscribe |
+| `tremor/mailer.py` | Sends email over SMTP (or saves it to `data/outbox/` when SMTP isn't set) |
+| `tremor/web.py` | Small web server: serves the built site and handles the waitlist form |
+| `tests/test_waitlist.py` | Waitlist, unsubscribe and landing page tests |
 
 ## Daily job and public scorecard (step 4)
 
@@ -82,6 +86,43 @@ the name and domain are chosen. Verdicts stay at "too early to judge" until 60 t
 
 **Swapping the data feed.** Write a `PriceSource` subclass in `tremor/sources.py`, register it, and set
 `TREMOR_PRICE_SOURCE`. Each run records which source it used.
+
+## Landing page and waitlist (step 6)
+
+```bash
+python -m tremor.site                        # builds /, /about/, /privacy/ and the scorecard
+uvicorn tremor.web:app --port 8000           # preview at http://localhost:8000/ (form works)
+python -m tremor.waitlist stats              # pending and confirmed signups
+python -m tremor.waitlist export list.csv    # confirmed addresses with their unsubscribe links
+```
+
+**Pages.** `/` (what the product does, the signup form, a link to the scorecard), `/about/` (who
+builds it and how it's tested) and `/privacy/`. Each has its own title, description, canonical link
+and structured data (`Organization` and `WebSite` on the home page, `BreadcrumbList` on the others).
+They are static HTML like the scorecard, so they load fast and search engines read them directly.
+
+**Signups.** Stored in `data/waitlist.sqlite` (its own file). The flow is double opt-in: the visitor
+ticks an unticked consent box, gets one email with a confirmation link, and only counts once they
+click it. Each signup stores the exact consent wording and its version. Unconfirmed signups are
+deleted after 14 days. Unsubscribing (a link in every email, plus the `List-Unsubscribe` header that
+gives Gmail and Apple Mail their one-click button) deletes the address. The form gives the same
+answer whether or not an address is already on the list, ignores bots that fill a hidden field, and
+allows 5 signups per IP per hour. If the server sits behind a proxy or CDN, run uvicorn with
+`--proxy-headers` so that limit sees real visitor IPs.
+
+**Settings** (environment variables):
+
+| Variable | What it is |
+|---|---|
+| `TREMOR_SITE_NAME`, `TREMOR_SITE_URL` | Product name and domain, used everywhere including emails |
+| `TREMOR_FOUNDER_NAME` | Name on the About page |
+| `TREMOR_CONTACT_EMAIL` | Contact address for privacy requests (shown only when set) |
+| `TREMOR_SMTP_HOST`, `TREMOR_SMTP_PORT`, `TREMOR_SMTP_USER`, `TREMOR_SMTP_PASSWORD` | Any SMTP email provider |
+| `TREMOR_MAIL_FROM` | Sender, e.g. `Tremor <hello@yourdomain.com>` (must be on a domain verified with the provider) |
+| `TREMOR_WAITLIST_DB` | Where signups are stored |
+
+Without `TREMOR_SMTP_HOST` nothing is sent: emails are saved as `.eml` files in `data/outbox/`,
+which is enough to test the whole flow locally.
 
 ## How the backtest stays honest
 

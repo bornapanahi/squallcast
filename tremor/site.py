@@ -18,11 +18,12 @@ from pathlib import Path
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import config, ledger, live, scorecard
+from . import config, ledger, live, scorecard, waitlist
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
 STATIC = HERE / "static"
+PRIVACY_UPDATED = "2026-12-15"     # change this whenever privacy.html changes
 
 
 # ------------------------------------------------------------------ formatting
@@ -66,7 +67,10 @@ def make_env() -> Environment:
                       trim_blocks=True, lstrip_blocks=True)
     env.filters.update(pct=f_pct, num=f_num, int=f_int, date=f_date, ts=f_ts)
     env.globals.update(site_name=config.SITE_NAME, site_url=config.SITE_URL,
-                       horizon_labels=scorecard.HORIZON_LABELS, horizon_short=scorecard.HORIZON_SHORT)
+                       horizon_labels=scorecard.HORIZON_LABELS, horizon_short=scorecard.HORIZON_SHORT,
+                       founder_name=config.FOUNDER_NAME, contact_email=config.CONTACT_EMAIL,
+                       consent_text=waitlist.consent_text(), pending_days=waitlist.PENDING_DAYS,
+                       privacy_updated=PRIVACY_UPDATED)
     return env
 
 
@@ -159,6 +163,18 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
                   models=scorecard.MODEL_LABELS, headline=live.HEADLINE)
 
     pages = [
+        Page("/", f"{config.SITE_NAME}: how risky is your portfolio right now?",
+             "See how much your stocks and funds could swing next week and next month, in plain English, "
+             "with a public scorecard. Risk estimates, not stock picks.",
+             "home.html"),
+        Page("/about/", f"About {config.SITE_NAME}: who builds it and how it works",
+             f"Why {config.SITE_NAME} exists, who is building it, how its volatility models are tested, "
+             "and what it does not do.",
+             "about.html"),
+        Page("/privacy/", f"Privacy policy | {config.SITE_NAME}",
+             "What we collect when you join the waitlist (only your email and consent record), "
+             "what we use it for, and how to delete it with one click.",
+             "privacy.html"),
         Page("/scorecard/", f"Volatility forecast scorecard: live, timestamped results | {config.SITE_NAME}",
              "Every forecast we publish is logged before the market opens and scored after the fact. "
              "See how often real price swings landed inside our 90% ranges, compared with standard baselines.",
