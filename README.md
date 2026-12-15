@@ -36,6 +36,7 @@ python -m tremor.ingest --days 10   # daily top-up
 | `tremor/scorecard.py` | Scorecard numbers and plain-English verdicts |
 | `tremor/site.py`, `tremor/templates/` | Builds the public scorecard pages (static HTML) |
 | `tremor/daily.py` | The daily job: top up prices, score, forecast, rebuild the site |
+| `tremor/backup.py` | Restores and backs up the ledger (GitHub release assets) |
 | `tests/test_live_scorecard.py` | Ledger, scoring, live-equals-backtest and site tests |
 | `tremor/waitlist.py` | Email waitlist: double opt-in, consent record, one-click unsubscribe |
 | `tremor/mailer.py` | Sends email over SMTP (or saves it to `data/outbox/` when SMTP isn't set) |
@@ -52,8 +53,18 @@ python -m tremor.site                  # rebuild the pages only
 python -m http.server -d site_build    # preview at http://localhost:8000/scorecard/
 ```
 
-Run it once per weekday after 16:15 New York time, for example with cron:
-`30 22 * * 1-5 cd /path/to/tremor && python -m tremor.daily`. It takes about two minutes.
+It runs automatically every weekday evening in GitHub Actions (`.github/workflows/daily.yml`):
+at 6:30 PM New York time, with retries at 7:45 PM and 10:30 PM that do nothing if the evening's
+forecasts are already logged. It can also be started by hand from the Actions tab ("Run workflow").
+GitHub emails the repository owner when a run fails. Missed days are never filled in later.
+
+To run it on your own machine instead, always restore the ledger first and back it up after:
+
+```bash
+python -m tremor.backup restore      # newest backup -> data/ledger.sqlite
+python -m tremor.daily
+python -m tremor.backup upload       # checks nothing was lost, then uploads a new copy
+```
 
 **What gets logged.** For every stock and ETF in the universe on the latest closed trading day,
 and for 5 and 21 trading days ahead: the headline blend, GARCH, the naive 21-day baseline and the
@@ -76,7 +87,12 @@ two learned models on their own, each with its 90% range. That is about 5,400 ro
   then starts the new version's record from zero.
 
 **The ledger file (`data/ledger.sqlite`) cannot be rebuilt.** The price database can be downloaded
-again; the ledger cannot. Back it up after every run.
+again; the ledger cannot. Every run that changes it uploads a new compressed copy to the private
+`ledger-backups` release of this repository (`tremor/backup.py`). Copies are never overwritten. All
+copies from the last 30 days are kept, plus one per month forever. Before uploading, the job checks
+the hash chain and that the new ledger still contains every earlier run, so a broken run cannot
+replace a good backup. Each Actions run also keeps its own copy for 90 days. The ledger holds no
+secrets (it is published on the scorecard as CSV), so the backups are not encrypted.
 
 **Pages** (clean URLs, a title, description and canonical link each, plus sitemap.xml and robots.txt):
 `/scorecard/`, `/scorecard/methodology/`, `/scorecard/backtest/`, `/scorecard/log/` and one page per
