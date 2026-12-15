@@ -7,3 +7,4 @@ lightgbm
 lxml
 pytest
 pyarrow
+jinja2
