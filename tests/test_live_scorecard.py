@@ -295,5 +295,8 @@ def test_daily_job_end_to_end(env, synth, monkeypatch):
     assert "https://tremor.test/scorecard/methodology/" in sm and "/log/20" not in sm
     csv = pd.read_csv(root / "scorecard" / "data" / "forecasts.csv")
     assert len(csv) == len(ledger.read_forecasts(sqlite3.connect(config.LEDGER_PATH), on_time_only=False))
+    # realised outcomes are close to raw price data: they stay in the private ledger, not the public CSV
+    assert not {"realized_ret", "realized_var", "qlike"} & set(csv.columns)
+    assert {"sigma", "mult90", "created_at", "inside90", "status"} <= set(csv.columns)
     assert "Too early to judge" in pages["/scorecard/"]
     assert site.build(root) == root                                     # rebuild is repeatable
