@@ -37,7 +37,11 @@
   --focus: #e3a21a;
 
   /* The risk scale, calm to stormy. Bands match the six levels in webapp/risk.py. */
+<<<<<<< HEAD
   --lv1: #d3ece5;
+=======
+  --lv1: #c4e5db;
+>>>>>>> origin/main
   --lv2: #9fd3c8;
   --lv3: #5eaeac;
   --lv4: #3a819b;
@@ -137,6 +141,7 @@ header.site nav a[aria-current="page"], nav.app a[aria-current="page"] {
   padding: 7px 14px; border-radius: 999px; border: 1px solid var(--accent); white-space: nowrap;
 }
 .cta-link:hover { background: var(--accent); color: var(--accent-ink); }
+<<<<<<< HEAD
 /* Small screens: logo and button on one line, the menu on its own scrollable line. */
 @media (max-width: 719px) {
   header.site nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; gap: 18px;
@@ -144,6 +149,23 @@ header.site nav a[aria-current="page"], nav.app a[aria-current="page"] {
   header.site nav a { white-space: nowrap; }
 }
 
+=======
+/* Small screens: logo and actions on one line, the menu on its own line that scrolls sideways.
+   The fade at the right edge shows there is more to swipe to. */
+@media (max-width: 719px) {
+  header.site { gap: 8px 12px; padding-top: 12px; padding-bottom: 8px; }
+  .brand { font-size: 1.1rem; }
+  .brand svg { width: 24px; height: 24px; }
+  .header-actions { gap: 12px; font-size: .875rem; }
+  .cta-link { padding: 5px 11px; }
+  header.site nav { order: 3; width: 100%; flex-wrap: nowrap; overflow-x: auto; gap: 18px;
+                    font-size: .9rem; padding: 2px 28px 2px 0; scrollbar-width: none;
+                    -webkit-mask-image: linear-gradient(to right, #000 82%, transparent);
+                    mask-image: linear-gradient(to right, #000 82%, transparent); }
+  header.site nav::-webkit-scrollbar { display: none; }
+  header.site nav a { white-space: nowrap; }
+}
+>>>>>>> origin/main
 main { padding-bottom: 24px; }
 
 footer.site { margin-top: 72px; padding-top: 0; padding-bottom: 48px; font-size: .875rem; color: var(--muted); }
@@ -221,7 +243,11 @@ details[open] > summary { margin-bottom: 4px; }
 
 /* Gauge: the 0-100 score drawn on the six-band scale, with a marker at the score. */
 svg.gauge { display: block; width: 100%; overflow: visible; }
+<<<<<<< HEAD
 svg.gauge .b1 { fill: var(--lv1); } svg.gauge .b2 { fill: var(--lv2); } svg.gauge .b3 { fill: var(--lv3); }
+=======
+svg.gauge .b1 { fill: var(--lv1); stroke: var(--lv2); stroke-width: 1; } svg.gauge .b2 { fill: var(--lv2); } svg.gauge .b3 { fill: var(--lv3); }
+>>>>>>> origin/main
 svg.gauge .b4 { fill: var(--lv4); } svg.gauge .b5 { fill: var(--lv5); } svg.gauge .b6 { fill: var(--lv6); }
 svg.gauge .mark { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
 svg.gauge text { fill: var(--muted); font-size: 12px; font-family: var(--font); }
@@ -338,7 +364,11 @@ form.inline { display: inline; margin: 0; }
 .form.row button { margin-top: 0; }
 
 .flash { background: var(--tint); border-left: 4px solid var(--accent); padding: 12px 16px; border-radius: 6px; margin: 16px 0; max-width: none; }
+<<<<<<< HEAD
 .flash.error { background: color-mix(in srgb, var(--bad) 10%, var(--surface)); border-left-color: var(--bad); }
+=======
+.flash.error { background: #fbeeeb; background: color-mix(in srgb, var(--bad) 10%, var(--surface)); border-left-color: var(--bad); }
+>>>>>>> origin/main
 .notice { background: var(--caution-bg); border: 1px solid var(--caution-line); border-radius: var(--radius); padding: 4px 18px 14px; margin: 16px 0; }
 .notice form a { margin-right: 16px; }
 .locked { background: transparent; border: 1px dashed var(--line-strong); border-radius: var(--radius); padding: 12px 16px; color: var(--muted); }
@@ -376,7 +406,10 @@ table.market td { white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print { header.site nav, .cta-link, nav.app, form { display: none; } body { background: #fff; } }
+<<<<<<< HEAD
 
 /* Weekly recap: links to the previous and next week */
 .recap-nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; margin: 28px 0 0;
   padding-top: 16px; border-top: 1px solid var(--line); }
+=======
+>>>>>>> origin/main

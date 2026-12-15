@@ -199,7 +199,8 @@ def test_landing_pages_seo_and_wording(env, client):
     titles = set()
     for path in paths:
         html = client.get(path).text
-        assert html == (root / path.strip("/") / "index.html").read_text() if path != "/" else True
+        # Compare the exact bytes on disk: read_text() would turn Windows "\r\n" into "\n".
+        assert html == (root / path.strip("/") / "index.html").read_bytes().decode("utf-8") if path != "/" else True
         title = re.search(r"<title>(.+?)</title>", html).group(1)
         titles.add(title)
         assert re.search(r'<meta name="description" content=".{50,160}">', html), path
@@ -264,3 +265,13 @@ def test_server_imports_cleanly_on_its_own(module):
     code = f"import {module} as m; print(type(m.app).__name__)"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
     assert out.returncode == 0 and out.stdout.strip() == "Starlette", out.stderr[-500:]
+
+
+def test_contact_email_shown_when_set_and_hidden_when_empty(env, monkeypatch):
+    monkeypatch.setattr(config, "CONTACT_EMAIL", "hello@example.org")
+    site.build()
+    for path in ("about", "privacy"):
+        assert 'href="mailto:hello@example.org"' in (config.SITE_DIR / path / "index.html").read_text()
+    monkeypatch.setattr(config, "CONTACT_EMAIL", "")
+    site.build()
+    assert "mailto:" not in (config.SITE_DIR / "about" / "index.html").read_text()
