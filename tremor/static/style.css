@@ -401,7 +401,7 @@ figure.hist-fig figcaption, figure.peer-fig figcaption { display: flex; flex-wra
 .k-miss { width: 9px; height: 9px; border: 2px solid var(--bad); background: var(--surface); }
 
 svg.peers { display: block; width: 100%; overflow: visible; }
-svg.peers .b1 { fill: var(--lv1); } svg.peers .b2 { fill: var(--lv2); } svg.peers .b3 { fill: var(--lv3); }
+svg.peers .b1 { fill: var(--lv1); stroke: var(--lv2); stroke-width: 1; } svg.peers .b2 { fill: var(--lv2); } svg.peers .b3 { fill: var(--lv3); }
 svg.peers .b4 { fill: var(--lv4); } svg.peers .b5 { fill: var(--lv5); } svg.peers .b6 { fill: var(--lv6); }
 svg.peers .peer { fill: var(--muted); opacity: .55; }
 svg.peers .me { fill: var(--surface); stroke: var(--ink); stroke-width: 3; }
