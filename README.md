@@ -46,6 +46,16 @@ python -m tremor.ingest --days 10   # daily top-up
 | `tremor/mailer.py` | Sends email over SMTP (or saves it to `data/outbox/` when SMTP isn't set) |
 | `tremor/web.py` | Small web server: serves the built site and handles the waitlist form |
 | `tests/test_waitlist.py` | Waitlist, unsubscribe and landing page tests |
+| `tremor/publish.py` | Sends each day's ledger, risk model and pages to the live server; backs up accounts |
+| `Dockerfile`, `render.yaml`, `deploy/` | The live server on Render (setup: `docs/hosting.md`) |
+| `tests/test_publish.py`, `tests/test_postgres.py` | Publishing, backup and Postgres tests |
+
+## Hosting
+
+The site runs for $0 with no card on file: Render's free web service (redeploys on every push to
+main), Neon's free Postgres for accounts and the waitlist, and a free UptimeRobot ping that keeps it
+awake. The daily job sends its results to the server each evening. Setup, limits, backups and
+restore: [`docs/hosting.md`](docs/hosting.md).
 
 ## Daily job and public scorecard (step 4)
 
