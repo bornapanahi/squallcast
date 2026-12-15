@@ -1,0 +1,9 @@
+numpy
+pandas
+scipy
+yfinance
+arch
+lightgbm
+lxml
+pytest
+pyarrow
