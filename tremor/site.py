@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import config, ledger, live, recap, scorecard, waitlist
+from . import config, ledger, live, recap, scorecard, tickerpages, waitlist
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
@@ -70,8 +70,14 @@ def make_env() -> Environment:
                        horizon_labels=scorecard.HORIZON_LABELS, horizon_short=scorecard.HORIZON_SHORT,
                        founder_name=config.FOUNDER_NAME, contact_email=config.CONTACT_EMAIL,
                        consent_text=waitlist.consent_text(), pending_days=waitlist.PENDING_DAYS,
-                       privacy_updated=PRIVACY_UPDATED)
+                       privacy_updated=PRIVACY_UPDATED, crumbs_items=crumbs_items)
     return env
+
+
+def crumbs_items(crumbs) -> list[dict]:
+    """schema.org BreadcrumbList items from [(label, path), ...]."""
+    return [{"@type": "ListItem", "position": i + 1, "name": label, "item": config.SITE_URL + href}
+            for i, (label, href) in enumerate(crumbs)]
 
 
 # ------------------------------------------------------------------ data
@@ -126,9 +132,11 @@ def day_rows(df: pd.DataFrame, as_of: str, names: dict) -> list[dict]:
 
 
 class Page:
-    def __init__(self, path: str, title: str, description: str, template: str, index: bool = True, **ctx):
+    def __init__(self, path: str, title: str, description: str, template: str, index: bool = True,
+                 lastmod: str | None = None, **ctx):
         self.path, self.title, self.description = path, title, description
         self.template, self.index, self.ctx = template, index, ctx
+        self.lastmod = lastmod          # date the page's data last changed (for the sitemap)
 
     @property
     def url(self):
@@ -193,13 +201,15 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
              "and a hash that makes later edits detectable.",
              "log.html"),
     ]
+    tpages, ticker_paths = ticker_pages(current)
+    pages += tpages
     for r in runs.itertuples(index=False):
         rows = day_rows(all_fc, r.as_of, names)
         pages.append(Page(f"/scorecard/log/{r.as_of}/",
                           f"Forecasts made at the close of {f_date(r.as_of)} | {config.SITE_NAME}",
                           f"The {len(rows)} volatility forecasts logged after the market close on "
                           f"{f_date(r.as_of)}, with their 90% ranges and, once known, the real outcome.",
-                          "day.html", index=False, run=r, rows=rows))
+                          "day.html", index=False, run=r, rows=rows, ticker_paths=ticker_paths))
 
     pages += recap.pages(recaps, Page)
 
@@ -220,6 +230,50 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
     (out / "sitemap.xml").write_text(env.get_template("sitemap.xml").render(
         pages=[p for p in pages if p.index], lastmod=now.strftime("%Y-%m-%d")))
     return out
+
+
+def ticker_pages(current: pd.DataFrame) -> tuple[list[Page], dict]:
+    """One risk page per published stock or ETF, plus the two hub pages (/risk/ and /etf/).
+    Pages without enough forecast history are built but marked noindex (see tickerpages.py).
+    Returns the pages and {ticker: url path} for linking from other pages."""
+    built, data = tickerpages.build_pages(current, corr_model=tickerpages.correlations())
+    if not built:
+        return [], {}
+    out = []
+    for tp in built:
+        crumbs = [("Home", "/"), ("Stocks" if tp.kind == "stock" else "ETFs", "/risk/" if tp.kind == "stock" else "/etf/"),
+                  (tp.ctx["group_label"], ("/risk/" if tp.kind == "stock" else "/etf/") + "#" + tp.ctx["group_anchor"]),
+                  (tp.ticker, tp.path)]
+        out.append(Page(tp.path, tickerpages.page_title(tp, config.SITE_NAME), tickerpages.page_description(tp),
+                        "ticker.html", index=tp.indexable, lastmod=tp.snap.as_of, t=tp, crumbs=crumbs,
+                        all_pages=data["pages"], index_min_days=tickerpages.INDEX_MIN_DAYS,
+                        levels=risk_levels()))
+    as_of = data["as_of"]
+    for kind, path, title, desc in (
+            ("stock", "/risk/", f"Stock risk levels by sector: S&P 500 volatility forecasts | {config.SITE_NAME}",
+             f"Estimated one-week and one-month swings for S&P 500 stocks, sector by sector, as of "
+             f"{tickerpages.date_words(as_of)}. Every forecast is logged before the market opens and scored later."),
+            ("etf", "/etf/", f"ETF risk levels: volatility forecasts for major funds | {config.SITE_NAME}",
+             f"Estimated one-week and one-month swings for major stock, bond and commodity ETFs, as of "
+             f"{tickerpages.date_words(as_of)}. Statistical estimates of the size of moves, not their direction.")):
+        groups = data["hubs"][kind]
+        has_index = any(p.index for p in out if p.path.startswith(path))
+        out.append(Page(path, title, desc, "ticker_hub.html", index=has_index, lastmod=as_of, kind=kind,
+                        groups=groups, hub_as_of=as_of, n_total=data["n_stocks" if kind == "stock" else "n_etfs"],
+                        index_min_days=tickerpages.INDEX_MIN_DAYS,
+                        crumbs=[("Home", "/"), ("Stocks" if kind == "stock" else "ETFs", path)]))
+    return out, {tp.ticker: tp.path for tp in built}
+
+
+def risk_levels() -> list[dict]:
+    """The six levels with the yearly volatility each covers, for the 'what this level means' table."""
+    from .webapp import risk
+    rows, lo = [], 0.0
+    for bound, label in risk.LEVELS:
+        rows.append(dict(label=label, lo=lo * 100, hi=None if bound == math.inf else bound * 100,
+                         meaning=tickerpages.LEVEL_MEANING[label]))
+        lo = bound
+    return rows
 
 
 if __name__ == "__main__":

@@ -70,3 +70,50 @@
 </svg>
 {% endif %}
 {%- endmacro %}
+
+{# Past one-week forecasts for one ticker. Each bar is the 90% range logged that day; the dot is the
+   real move once the week was over (a hollow square when it landed outside the range). `c` comes from
+   tickerpages.history_chart. x is in percent of the width, y in pixels. #}
+{% macro history(c, ticker) -%}
+<div class="hist-frame">
+<svg class="hist-y" height="{{ c.height + 22 }}" aria-hidden="true">
+  {% for t in c.ticks %}<text x="100%" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>{% endfor %}
+</svg>
+<svg class="hist" height="{{ c.height + 22 }}" role="img"
+     aria-label="{{ ticker }}: {{ c.n }} one-week 90% ranges from {{ c.first }} to {{ c.last }}; {{ c.n_scored }} scored, {{ c.n_inside }} of them inside the range">
+  <rect class="plot" x="0" y="0" width="100%" height="{{ c.height }}" rx="6"></rect>
+  {% for t in c.ticks %}
+  <line class="{{ 'zero' if t.v == 0 else 'grid' }}" x1="0" x2="100%" y1="{{ t.y }}" y2="{{ t.y }}"></line>
+  {% endfor %}
+  {% for p in c.points %}
+  <rect class="band" x="{{ p.x0 }}%" y="{{ p.y_hi }}" width="{{ p.w }}%" height="{{ p.h }}" rx="1.5"></rect>
+  {% endfor %}
+  {% for p in c.points if p.y_moved is not none %}
+  {% if p.inside %}
+  <circle class="hit" cx="{{ p.x }}%" cy="{{ p.y_moved }}" r="3.5"></circle>
+  {% else %}
+  <rect class="miss" x="{{ p.x }}%" y="{{ p.y_moved - 4 }}" width="8" height="8" transform="translate(-4 0)"></rect>
+  {% endif %}
+  {% endfor %}
+  {% for p in c.points %}{% if loop.index0 % c.label_every == 0 %}
+  <text class="xt{{ ' alt' if (loop.index0 // c.label_every) % 2 == 1 }}" x="{{ p.x }}%" y="{{ c.height + 16 }}" text-anchor="{{ 'start' if loop.first else 'middle' }}">{{ p.as_of[5:] | replace('-', '/') }}</text>
+  {% endif %}{% endfor %}
+</svg>
+</div>
+{%- endmacro %}
+
+{# Where one ticker sits among its peers on the 0-100 risk scale: a dot per peer, a ring for this one. #}
+{% macro peer_strip(scores, mine, ticker) -%}
+{% set edges = [0, 20, 37, 51, 64, 77, 100] %}
+<svg class="peers" height="58" role="img" aria-label="{{ ticker }} scores {{ mine }} out of 100; its {{ scores | length }} peers are shown as dots on the same scale">
+  {% for i in range(6) %}
+  <rect class="b{{ i + 1 }}" x="{{ edges[i] }}%" y="24" width="{{ edges[i + 1] - edges[i] }}%" height="6"></rect>
+  {% endfor %}
+  {% for s in scores %}
+  <circle class="peer" cx="{{ [[s.score, 0.6] | max, 99.4] | min }}%" cy="{{ 12 + (loop.index0 % 3) * 3 }}" r="3"></circle>
+  {% endfor %}
+  <circle class="me" cx="{{ [[mine, 1] | max, 99] | min }}%" cy="27" r="8"></circle>
+  <text x="0" y="52">Very low</text>
+  <text x="100%" y="52" text-anchor="end">Very high</text>
+</svg>
+{%- endmacro %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_crumbs.html" import crumbs_ld, crumbs_nav %}
+{% from "_viz.html" import range_bar, level_chip, sg %}
+{% block head %}
+{{ crumbs_ld(crumbs) }}
+{% endblock %}
+{% block content %}
+{{ crumbs_nav(crumbs) }}
+{% if kind == 'stock' %}
+<h1>Stock risk levels, sector by sector</h1>
+<p class="lede">How much S&amp;P 500 stocks are estimated to swing over the next week, from forecasts logged after the
+market close on {{ hub_as_of | date }}. We forecast {{ n_total }} stocks every trading day; each sector below shows
+the typical level and the stocks that have their own page so far.</p>
+{% else %}
+<h1>ETF risk levels</h1>
+<p class="lede">How much major stock, bond and commodity funds are estimated to swing over the next week, from
+forecasts logged after the market close on {{ hub_as_of | date }}. We forecast {{ n_total }} funds every trading day.</p>
+{% endif %}
+<p class="small">These estimate the size of moves, not their direction, and are not advice. Every forecast is
+timestamped and later scored on the <a href="/scorecard/">public scorecard</a>.
+{% if kind == 'stock' %}<a href="/etf/">See ETFs</a>{% else %}<a href="/risk/">See stocks by sector</a>{% endif %}.</p>
+
+<div class="table-wrap"><table>
+  <caption>{{ 'Sectors' if kind == 'stock' else 'Fund groups' }}, from the highest typical risk to the lowest. "Typical" is the middle {{ 'stock' if kind == 'stock' else 'fund' }} of the group.</caption>
+  <thead><tr><th scope="col">{{ 'Sector' if kind == 'stock' else 'Group' }}</th><th scope="col">Typical level</th><th scope="col">Yearly rate</th><th scope="col">{{ 'Stocks' if kind == 'stock' else 'Funds' }} forecast</th></tr></thead>
+  <tbody>
+  {% for g in groups %}
+  <tr><th scope="row">{% if g.pages %}<a href="#{{ g.anchor }}">{{ g.label }}</a>{% else %}{{ g.label }}{% endif %}</th>
+    <td><span class="score-cell"><b>{{ g.median_score }}</b>{{ level_chip(g.median_level) }}</span></td>
+    <td class="num">{{ (g.median_vol * 100) | round | int }}%</td>
+    <td class="num">{{ g.n }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% for g in groups if g.pages %}
+<section id="{{ g.anchor }}">
+<h2 class="section">{{ g.label }}</h2>
+{% set ns = namespace(m=0) %}
+{% for p in g.pages %}{% set ns.m = [ns.m, p.snap.r5[1], 0 - p.snap.r5[0]] | max %}{% endfor %}
+<div class="table-wrap"><table class="hub-table">
+  <thead><tr><th scope="col">{{ 'Stock' if kind == 'stock' else 'Fund' }}</th><th scope="col">Risk score</th><th scope="col">90% range, next week</th><th scope="col">90% range, next month</th></tr></thead>
+  <tbody>
+  {% for p in g.pages %}
+  <tr><th scope="row"><a href="{{ p.path }}">{{ p.ticker }}</a>{% if p.name %} <span class="tname">{{ p.name }}</span>{% endif %}</th>
+    <td><span class="score-cell"><b>{{ p.snap.score }}</b>{{ level_chip(p.snap.level) }}</span></td>
+    <td><div class="range-cell">{{ range_bar(p.snap.r5[0], p.snap.r5[1], ns.m, compact=True) }}<span>{{ sg(p.snap.r5[0]) }} to {{ sg(p.snap.r5[1]) }}</span></div></td>
+    <td>{{ sg(p.snap.r21[0]) }} to {{ sg(p.snap.r21[1]) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+</section>
+{% endfor %}
+<p class="small">More {{ 'stocks' if kind == 'stock' else 'funds' }} get their own page in batches. Every one listed
+in the counts above is forecast daily and appears in the <a href="/scorecard/log/{{ hub_as_of }}/">daily forecast log</a>.</p>
+{% endblock %}
