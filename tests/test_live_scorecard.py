@@ -233,6 +233,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LEDGER_PATH", tmp_path / "ledger.sqlite")
     monkeypatch.setattr(config, "SITE_DIR", tmp_path / "site")
     monkeypatch.setattr(config, "SITE_URL", "https://tremor.test")
+    # The daily job also rebuilds the web app's correlation model. Keep it in the test
+    # folder so running the tests never overwrites a real data/riskmodel.npz.
+    monkeypatch.setenv("TREMOR_RISK_MODEL", str(tmp_path / "riskmodel.npz"))
     return tmp_path
 
 
@@ -256,6 +259,7 @@ def test_daily_job_end_to_end(env, synth, monkeypatch):
     load_prices(long, d0.strftime("%Y-%m-%d"))
     s = daily.run(skip_ingest=True, processes=1, ml_kwargs=ML, now=utc(d0.year, d0.month, d0.day, 23))
     assert s["run"]["on_time"] and s["chain"][0]
+    assert (env / "riskmodel.npz").exists()            # written inside the test folder, not data/
     # running again the same evening logs nothing new
     again = daily.run(skip_ingest=True, processes=1, ml_kwargs=ML, now=utc(d0.year, d0.month, d0.day, 23, 30))
     assert "already logged" in again["run"]
