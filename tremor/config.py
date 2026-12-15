@@ -44,8 +44,8 @@ MARKET_TZ = "America/New_York"
 # ------------------------------------------------ landing page and waitlist
 # Who is behind the site (shown on the About page; real names build trust on finance sites).
 FOUNDER_NAME = _os.environ.get("TREMOR_FOUNDER_NAME", "Borna")
-# Public contact address for privacy requests. Leave empty until a domain mailbox exists.
-CONTACT_EMAIL = _os.environ.get("TREMOR_CONTACT_EMAIL", "")
+# Public contact address (About page, privacy requests, footer). Swap for a domain mailbox later.
+CONTACT_EMAIL = _os.environ.get("TREMOR_CONTACT_EMAIL", "bornapanahi@gmail.com")
 
 # Waitlist signups live in their own small SQLite file, separate from prices and the ledger.
 WAITLIST_DB = Path(_os.environ.get("TREMOR_WAITLIST_DB", DATA_DIR / "waitlist.sqlite"))
