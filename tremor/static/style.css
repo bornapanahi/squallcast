@@ -32,7 +32,8 @@ summary { cursor: pointer; color: var(--accent); }
 footer.site { margin-top: 48px; padding-top: 16px; padding-bottom: 40px; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted); }
 @media (max-width: 640px) { table.day td:nth-child(2), table.log td:nth-child(3) { display: none; } h1 { font-size: 1.6rem; } }
 /* landing page and waitlist */
-.cta-link { margin-left: auto; font-weight: 600; }
+.header-actions { margin-left: auto; display: flex; gap: 16px; align-items: baseline; }
+.cta-link { font-weight: 600; }
 .hero h1 { font-size: 2.3rem; max-width: 760px; }
 .waitlist { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 20px 0; max-width: 640px; }
 .waitlist > label { font-weight: 600; display: block; margin-bottom: 6px; }

@@ -27,7 +27,12 @@
     <a href="/scorecard/log/"{% if page.path.startswith('/scorecard/log/') %} aria-current="page"{% endif %}>Forecast log</a>
     <a href="/about/"{% if page.path == '/about/' %} aria-current="page"{% endif %}>About</a>
   </nav>
-  {% if page.path != '/' %}<a class="cta-link" href="/#join">Join the waitlist</a>{% endif %}
+  <div class="header-actions">
+    {% if page.path != '/' %}<a class="cta-link" href="/#join">Join the waitlist</a>{% endif %}
+    {# Static pages can't tell who is signed in; signed-in visitors who click this go straight to their
+       portfolios. App pages have their own Sign in / Sign out links in the app menu. #}
+    {% if user is not defined %}<a href="/account/login/">Sign in</a>{% endif %}
+  </div>
 </header>
 <main>
 {% block content %}{% endblock %}
