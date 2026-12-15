@@ -119,7 +119,7 @@ Known gaps, to fix before a public launch:
 
 | Variable | Meaning | Default |
 | --- | --- | --- |
-| `TREMOR_SITE_NAME` | Product name, used everywhere | `Tremor` |
+| `TREMOR_SITE_NAME` | Product name, used everywhere | `Squallcast` |
 | `TREMOR_SIGNUP` | `open`, `invite` or `closed` | `invite` |
 | `TREMOR_INVITE_CODE` | The invite code (keep it out of the repo) | empty, which closes sign-up |
 | `TREMOR_APP_DB_URL` | Accounts database | `sqlite:///data/app.sqlite` |
