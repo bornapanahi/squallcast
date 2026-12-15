@@ -148,7 +148,7 @@ allows 5 signups per IP per hour. If the server sits behind a proxy or CDN, run 
 |---|---|
 | `TREMOR_SITE_NAME`, `TREMOR_SITE_URL` | Product name and domain, used everywhere including emails |
 | `TREMOR_FOUNDER_NAME` | Name on the About page |
-| `TREMOR_CONTACT_EMAIL` | Contact address for privacy requests (shown only when set) |
+| `TREMOR_CONTACT_EMAIL` | Public contact address (About, Privacy, footer); set to an empty value to hide it |
 | `TREMOR_SMTP_HOST`, `TREMOR_SMTP_PORT`, `TREMOR_SMTP_USER`, `TREMOR_SMTP_PASSWORD` | Any SMTP email provider |
 | `TREMOR_MAIL_FROM` | Sender, e.g. `Squallcast <hello@squallcast.com>` (must be on a domain verified with the provider) |
 | `TREMOR_WAITLIST_DB` | Where signups are stored |
