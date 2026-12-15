@@ -1,0 +1,92 @@
+# Runs the daily forecast job every weekday evening after the US market closes.
+#
+# State between runs:
+# - Forecast ledger (cannot be rebuilt): restored from, and backed up to, the
+#   private "ledger-backups" release of this repository (see tremor/backup.py).
+# - Price database (can be rebuilt): kept in the Actions cache; if the cache is
+#   gone, the full history is downloaded again (about 5 minutes).
+#
+# GitHub emails the repository owner when a scheduled run fails. A missed day is
+# never filled in later: the scorecard shows it as missing, and a run written
+# after the next market open is kept but marked late.
+name: Daily forecast
+
+on:
+  schedule:
+    # Times are New York time, so they follow daylight saving automatically.
+    # The first run leaves over two hours for late closing prices. The later
+    # two are retries: they do nothing if that evening's forecasts are logged.
+    - cron: "30 18 * * 1-5"
+      timezone: "America/New_York"
+    - cron: "45 19 * * 1-5"
+      timezone: "America/New_York"
+    - cron: "30 22 * * 1-5"
+      timezone: "America/New_York"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write      # needed to upload ledger backups to the release
+
+concurrency:
+  group: daily-forecast
+  cancel-in-progress: false   # never stop a run halfway; queue the next one
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TREMOR_SITE_URL: ${{ vars.TREMOR_SITE_URL || 'https://example.com' }}
+      TREMOR_SITE_NAME: ${{ vars.TREMOR_SITE_NAME || 'Tremor' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore the forecast ledger from its newest backup
+        id: restore
+        run: python -m tremor.backup restore
+
+      - name: Restore the price database
+        uses: actions/cache/restore@v4
+        with:
+          path: data/tremor.sqlite
+          key: prices-${{ github.run_id }}
+          restore-keys: prices-
+
+      - name: Download full price history (only if the cache was empty)
+        run: |
+          if [ ! -f data/tremor.sqlite ]; then python -m tremor.ingest; fi
+
+      - name: Run the daily job
+        run: python -m tremor.daily --processes 4
+
+      - name: Back up the ledger
+        # Runs even if the job failed partway, so a run that was written is never lost.
+        if: always() && steps.restore.outcome == 'success'
+        run: python -m tremor.backup upload
+
+      - name: Save the price database
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: data/tremor.sqlite
+          key: prices-${{ github.run_id }}
+
+      - name: Keep a copy of the ledger and site with this run
+        if: always() && steps.restore.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-${{ github.run_id }}
+          path: |
+            data/ledger.sqlite
+            site_build/
+          retention-days: 90
+          if-no-files-found: warn
