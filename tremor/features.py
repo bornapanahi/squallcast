@@ -95,7 +95,9 @@ def build_panel(close, open_, high, low, volume, mask, is_etf, vix=None,
     return p
 
 
-def load_panel(horizons=None) -> Panel:
+def load_panel(horizons=None, end=None) -> Panel:
+    """end: last date to include (live use: the last fully closed session).
+    Rows after it are dropped BEFORE anything is computed."""
     with db.connect() as con:
         fields = {k: db.load_field(con, k) for k in ("close", "open", "high", "low", "volume")}
         kinds = pd.Series(dict(con.execute("SELECT ticker, kind FROM tickers").fetchall()))
@@ -105,6 +107,8 @@ def load_panel(horizons=None) -> Panel:
             fields[k] = fields[k].drop(columns=aux)
         # only keep days the US market was open (SPY traded)
         days = fields["close"]["SPY"].dropna().index
+        if end is not None:
+            days = days[days <= pd.Timestamp(end)]
         for k in fields:
             fields[k] = fields[k].reindex(days)
         mask = universe.membership_mask(con, days, fields["close"].columns)

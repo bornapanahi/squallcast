@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Backtest results, 2008 to 2026</h1>
+<p class="lede">Before going live, we ran the same method over 19 years of past data. Every forecast used only
+information available on its day ("walk-forward" testing). This is a simulation, not a live track record, and
+it includes the places where the method did badly.</p>
+{% if not backtest %}<p>No backtest results are available in this build.</p>{% endif %}
+{% for h, b in backtest | dictsort %}
+<section>
+  <h2>{{ horizon_labels[h] }}</h2>
+  <p>{{ b.n_obs | int }} forecasts over {{ b.n_days | int }} trading days and {{ b.n_tickers | int }} stocks and ETFs.</p>
+  <table>
+    <thead><tr><th scope="col">Model</th><th scope="col">Forecast error (QLIKE)</th><th scope="col">vs GARCH</th>
+      <th scope="col">Likely real?</th><th scope="col">Inside 90% range</th><th scope="col">Worst year</th></tr></thead>
+    <tbody>
+    {% for r in b.rows %}
+      <tr{% if r.model == headline %} class="headline"{% endif %}>
+        <th scope="row">{{ r.label }}</th><td>{{ r.qlike | num }}</td>
+        <td>{% if r.model == 'garch' %}benchmark{% else %}{{ r.vs_garch | pct(1, True) }}{% endif %}</td>
+        <td>{% if r.model == 'garch' %}&ndash;{% elif r.t is none or r.t != r.t %}n/a{% elif r.t | abs >= 2 %}yes{% else %}no, could be luck{% endif %}</td>
+        <td>{{ r.coverage | pct }}</td><td>{{ r.worst or 'n/a' }}%</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if b.etf_blend is not none %}
+  <p>ETFs only: the blend had {{ b.etf_blend | pct(1, True) }} error vs GARCH
+  ({{ 'likely real' if (b.etf_blend_t | abs) >= 2 else 'not distinguishable from luck' }}).{% if (b.etf_blend_t | abs) < 2 %} At this horizon the edge comes almost entirely from single stocks.{% endif %}</p>
+  {% endif %}
+  <details><summary>Year by year: blend vs GARCH</summary>
+  <table><thead><tr><th scope="col">Year</th><th scope="col">Blend</th><th scope="col">HAR alone</th><th scope="col">LightGBM alone</th></tr></thead>
+  <tbody>{% for y in b.years %}<tr><td>{{ y.year }}</td><td>{{ y.blend | pct(1, True) }}</td><td>{{ y.har | pct(1, True) }}</td><td>{{ y.lgbm | pct(1, True) }}</td></tr>{% endfor %}</tbody></table>
+  <p class="small">Negative means lower error than GARCH that year.</p>
+  </details>
+</section>
+{% endfor %}
+
+<h2>What this says, plainly</h2>
+<ul>
+  <li>GARCH clearly beats the naive "last month repeats" baselines.</li>
+  <li>On their own, neither learned model reliably beats GARCH. LightGBM is slightly worse at one month.</li>
+  <li>An equal-weight average of GARCH and the two learned models beats GARCH by about 8% to 9%, and the gap held
+    in most years. The models make different mistakes, so averaging cancels some of them.</li>
+  <li>The method did badly in 2009, when the learned models kept expecting crisis-level swings for too long after the crash.</li>
+  <li>Ranges held close to 90% overall, but only about 82% to 83% in 2008 at one month. In a shock, real moves
+    break out of the range more often than promised.</li>
+  <li>The free price data is missing many companies that were delisted, which tends to make the early years look calmer than they were.</li>
+</ul>
+{% endblock %}

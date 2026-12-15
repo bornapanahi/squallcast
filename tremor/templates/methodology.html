@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>How the scorecard works</h1>
+<p class="lede">The scorecard exists so nobody has to take our word for anything. Here is exactly what we
+record, when, and how it is checked.</p>
+
+<h2>What we forecast</h2>
+<p>For every stock in the S&amp;P 500 and about 40 major ETFs, we estimate how large the price change is
+likely to be over the next week (5 trading days) and the next month (21 trading days). We do not forecast
+direction. A forecast says "this could plausibly move between &minus;4% and +4%", never "this will go up".</p>
+<p>Each forecast comes with a <strong>90% range</strong>: the band we expect the real price change to land
+inside nine times out of ten. Its width is set from how often our own past ranges were missed, using only
+results that were already known at the time.</p>
+
+<h2>When forecasts are written</h2>
+<ol>
+  <li>After each US market close, the daily job collects closing prices.</li>
+  <li>It scores any older forecasts whose week or month has now ended.</li>
+  <li>It makes new forecasts and writes them to an append-only ledger with the exact time, in UTC.</li>
+</ol>
+<p>Each run has a <strong>deadline</strong>: the next market open. A forecast written after that deadline
+could have seen part of what it claims to predict, so it is marked late, kept in the raw data, and left out
+of the scorecard. A day with no run at all is counted as missed and listed here, because quietly skipping
+a day after bad news would make the record look better than it is.</p>
+<p>So far: {{ n_late }} late run{{ '' if n_late == 1 else 's' }}, {{ missed | length }} missed
+day{{ '' if missed | length == 1 else 's' }}{% if missed %} ({{ missed | join(', ') }}){% endif %}.</p>
+
+<h2>Why the record cannot be quietly edited</h2>
+<ul>
+  <li>The ledger refuses changes and deletions. Mistakes are fixed by adding a public correction note.</li>
+  <li>Each daily run stores a SHA-256 fingerprint of its forecasts, chained to the previous run's
+    fingerprint. Changing any past forecast breaks the chain. Current status: <strong>{{ 'verified' if chain_ok else 'FAILED' }}</strong> ({{ chain_msg }}).</li>
+  <li>All forecasts, outcomes and fingerprints are published as CSV files, so anyone can recompute them.</li>
+</ul>
+
+<h2>How forecasts are scored</h2>
+<ul>
+  <li><strong>Inside the 90% range?</strong> The real price change over the period is compared with the range.
+    Over many forecasts, about 90% landing inside is the goal. Much less means the ranges were too narrow
+    (risk was understated). Much more means they were wider than needed.</li>
+  <li><strong>Forecast error (QLIKE).</strong> The standard measure for volatility forecasts. It compares the
+    forecast swing with the swing that actually happened, and it penalises understating risk more than
+    overstating it. Lower is better.</li>
+  <li><strong>Baselines.</strong> Every day we also log two simple alternatives on the same stocks: GARCH, the
+    standard textbook model, and a naive forecast that assumes the last 21 days repeat. A forecast is only
+    useful if it beats these.</li>
+  <li><strong>Missing data counts.</strong> If a company is delisted before its forecast can be scored, the
+    forecast is recorded as unscorable and counted, never silently removed.</li>
+  <li><strong>Early numbers are noisy.</strong> Stocks tend to move together, so one market shock can push a
+    whole day's forecasts outside their ranges at once, and forecasts made on nearby days overlap. We hold back on
+    conclusions until there are at least 20 non-overlapping periods: about 5 months for 1-week forecasts and about
+    20 months for 1-month forecasts.</li>
+</ul>
+
+<h2>The models</h2>
+<p>The headline forecast is an equal-weight average of three models: GARCH(1,1), a HAR regression on past
+volatility, and a LightGBM model. The two learned models are logged on their own too. In our backtest, neither
+learned model reliably beat GARCH on its own; the average did. If that stops being true on live data, the
+scorecard will show it.</p>
+<p>The method is fixed and versioned (currently version {{ method_version }}). If it changes, the new version
+starts a fresh track record rather than inheriting the old one.</p>
+
+<h2>Known limits</h2>
+<ul>
+  <li>No model here predicts sudden shocks. Forecasts react after volatility rises; they do not see it coming.</li>
+  <li>During crises, real moves break out of the ranges more often than 10% of the time.</li>
+  <li>Prices currently come from a free source ({{ data_source }}) that is unofficial and has gaps. A licensed
+    data feed will replace it before any paid product launches.</li>
+  <li>A 5-day volatility measured from daily closes is itself a rough number, so even a perfect forecast would
+    show noticeable error.</li>
+</ul>
+{% endblock %}

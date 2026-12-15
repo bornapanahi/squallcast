@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block head %}
+<script type="application/ld+json">
+{{ {"@context": "https://schema.org", "@type": "Dataset",
+    "name": site_name ~ " volatility forecast scorecard",
+    "description": page.description,
+    "url": page.url,
+    "temporalCoverage": (started or "") ~ "/..",
+    "isAccessibleForFree": true,
+    "distribution": [{"@type": "DataDownload", "encodingFormat": "text/csv",
+                      "contentUrl": site_url ~ "/scorecard/data/forecasts.csv"}]} | tojson }}
+</script>
+{% endblock %}
+{% block content %}
+<h1>Our forecast scorecard</h1>
+<p class="lede">We forecast how much stocks and funds are likely to swing, not which way. Every forecast is
+logged with a timestamp before the next market open, then checked once the real result is in.
+Good results and bad results stay here.</p>
+
+{% if started %}
+<p>Live tracking started with the market close of <strong>{{ started | date }}</strong>. Last update: {{ updated | ts }}.
+{{ runs | length }} daily run{{ '' if runs | length == 1 else 's' }} so far: {{ n_late }} late, {{ missed | length }} missed.
+{% if not chain_ok %}<strong class="warn">Warning: the ledger failed its integrity check ({{ chain_msg }}).</strong>{% endif %}</p>
+{% else %}
+<p>Live tracking has not started yet.</p>
+{% endif %}
+
+{% if snapshot and snapshot.rows %}
+<section class="snapshot">
+  <h2>Latest forecast, made at the close of {{ snapshot.as_of | date }}</h2>
+  <p>There is an estimated 90% chance that each fund's price change over the period lands inside this range.
+  About one time in ten, it will not.</p>
+  <table>
+    <thead><tr><th scope="col">Fund</th><th scope="col">Next week</th><th scope="col">Next month</th></tr></thead>
+    <tbody>
+    {% for r in snapshot.rows %}
+      <tr><th scope="row">{{ r.ticker }}</th>
+        <td>{% if r[5] %}{{ r[5].lo | pct(1, True) }} to {{ r[5].hi | pct(1, True) }}{% else %}n/a{% endif %}</td>
+        <td>{% if r[21] %}{{ r[21].lo | pct(1, True) }} to {{ r[21].hi | pct(1, True) }}{% else %}n/a{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="small"><a href="/scorecard/log/{{ snapshot.as_of }}/">See all forecasts from that day</a></p>
+</section>
+{% endif %}
+
+<h2 class="section">Live results</h2>
+<p>Each forecast comes with a 90% range. If the ranges are honest, real moves land inside them about 90% of
+the time. We also compare our headline forecast with two simple alternatives: GARCH, the standard textbook
+model, and a naive guess that the next weeks will be like the last month.</p>
+{% for hs in horizons %}
+{% include "_horizon.html" %}
+{% endfor %}
+
+{% if backtest and 5 in backtest %}
+{% set b5 = backtest[5].rows | selectattr('model', 'equalto', 'blend') | first %}
+<h2 class="section">Before going live: the backtest</h2>
+<p>Before tracking started, we tested the same method on past data from 2008 to 2026, always using only
+information available at the time. In that test the headline blend had about {{ (0 - b5.vs_garch) | pct }}
+lower error than GARCH at one week, and its 90% ranges held {{ b5.coverage | pct }} of the time.
+The learned models on their own showed no reliable edge over GARCH. A backtest is a simulation, not a track
+record, which is why this live scorecard exists. <a href="/scorecard/backtest/">Full backtest results</a>.</p>
+{% endif %}
+
+<h2 class="section">Check our work</h2>
+<ul>
+  <li><a href="/scorecard/data/forecasts.csv">Every forecast and outcome (CSV)</a>, including any that were logged late.</li>
+  <li><a href="/scorecard/data/runs.csv">Every daily run with its timestamp and hash (CSV)</a></li>
+  <li><a href="/scorecard/methodology/">How the scorecard works</a></li>
+</ul>
+{% if notes is not none and notes | length %}
+<h2 class="section">Corrections and incidents</h2>
+<ul>{% for n in notes.itertuples() %}<li>{{ n.created_at | ts }}: {{ n.text }}</li>{% endfor %}</ul>
+{% endif %}
+{% endblock %}
