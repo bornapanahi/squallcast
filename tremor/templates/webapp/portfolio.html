@@ -1,0 +1,151 @@
+{% extends "webapp/layout.html" %}
+{% block body %}
+<p class="small"><a href="/app/">← All portfolios</a></p>
+<h1>{{ p.name }}</h1>
+{% if not data_ready %}
+<p class="flash error">Forecast data is not available right now, so figures cannot be shown. Your holdings are saved.</p>
+{% endif %}
+
+{% if snap %}
+<section class="stats">
+  <div class="stat"><span class="big">{{ snap.score }}<span class="unit"> / 100</span></span>
+    {% with value = snap.score %}{% include "webapp/_meter.html" %}{% endwith %}
+    <span>Risk score: {{ snap.level | lower }}</span></div>
+  <div class="stat"><span class="big">{{ snap.h['5'].sigma | swing }}</span><span>Estimated typical move, next week</span></div>
+  <div class="stat"><span class="big">{{ snap.h['21'].sigma | swing }}</span><span>Estimated typical move, next month</span></div>
+  <div class="stat"><span class="big">{{ snap.value | money }}</span><span>Value of covered holdings</span></div>
+</section>
+<p class="small">Forecasts logged after the close of {{ snap.as_of | datew }}; prices and correlations as of
+{{ snap.corr_as_of | datew }}. {{ 'Refreshed after every market day.' if plan.daily else 'Free plan: refreshed once a week.' }}
+These are statistical estimates of the size of moves, not predictions of direction and not investment advice.</p>
+
+<h2 class="section">What this means</h2>
+{% for s in text.headline %}<p>{{ s }}</p>{% endfor %}
+{% for s in text.coverage %}<p class="warn">{{ s }}</p>{% endfor %}
+
+<h2 class="section">Is it changing?</h2>
+{% for s in text.change %}<p>{{ s }}</p>{% endfor %}
+
+<h2 class="section">Estimated 90% ranges</h2>
+{% if plan.ranges %}
+{% for s in text.ranges %}<p>{{ s }}</p>{% endfor %}
+{% else %}
+<p class="locked">Range estimates are part of the Pro plan, which is not on sale yet.</p>
+{% endif %}
+
+<h2 class="section">How your holdings combine</h2>
+{% for s in text.diversification %}<p>{{ s }}</p>{% endfor %}
+{% for s in text.concentration %}<p>{{ s }}</p>{% endfor %}
+{% endif %}
+
+<h2 class="section">Holdings</h2>
+{% if rows %}
+<table class="holdings">
+  <caption>"Share of risk" is how much of the portfolio's estimated one-week swing comes from each holding,
+  after allowing for how the holdings move together. It can differ a lot from the share of value.
+  A share below zero means the holding has tended to move against the rest of the portfolio over the past year.</caption>
+  <thead><tr><th scope="col">Holding</th><th scope="col">Amount</th><th scope="col">Value</th>
+    <th scope="col">Share of value</th><th scope="col">Share of risk</th><th scope="col">Typical move, 1 week</th><th scope="col"></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  {% set h = by_ticker.get(r.ticker) %}
+  <tr>
+    <th scope="row">{{ r.ticker }}{% if h and h.name %}<br><span class="small">{{ h.name }}</span>{% endif %}</th>
+    <td>{% if r.unit == 'usd' %}{{ r.amount | money }}{% else %}{{ '%g' | format(r.amount) }} shares{% endif %}</td>
+    {% if h %}
+    <td>{{ h.value | money }}</td><td>{{ (h.weight * 100) | pct(0) }}</td><td>{{ (h.c5 * 100) | pct(0) }}</td>
+    <td>{% if h.s5 > 0 %}{{ h.s5 | swing }}{% else %}none{% endif %}</td>
+    {% else %}
+    <td colspan="4" class="small">{{ 'Not covered by our forecasts; left out.' if snap else 'n/a' }}</td>
+    {% endif %}
+    <td><form method="post" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remove-holding">
+      <input type="hidden" name="holding" value="{{ r.id }}">
+      <button type="submit" class="link" aria-label="Remove {{ r.ticker }}">Remove</button></form></td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No holdings yet. Add the first one below.</p>
+{% endif %}
+
+<form method="post" class="card form row">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="set-holding">
+  <div><label for="ticker">Ticker</label>
+    <input id="ticker" name="ticker" type="text" maxlength="12" required placeholder="SPY" autocapitalize="characters"></div>
+  <div><label for="amount">Amount</label>
+    <input id="amount" name="amount" type="text" inputmode="decimal" required placeholder="25"></div>
+  <div><label for="unit">In</label>
+    <select id="unit" name="unit"><option value="shares">shares</option><option value="usd">US dollars</option></select></div>
+  <button type="submit">{{ 'Add or update holding' if can_add else 'Update holding' }}</button>
+</form>
+<p class="small">Covered: S&amp;P 500 stocks and about 40 major ETFs. Type CASH for cash, in dollars. Entering a ticker
+that is already listed replaces its amount.{% if not can_add %} This portfolio is at the {{ plan.label }} plan's limit of
+{{ plan.max_holdings }} holdings.{% endif %} Holdings given in shares are valued at the latest closing price; holdings
+given in dollars stay at the amount you typed until you change it.</p>
+
+{% if snap %}
+<h2 class="section">History</h2>
+{% if plan.history %}
+  {% if spark %}
+  <svg class="spark" viewBox="0 0 {{ spark.width }} {{ spark.height }}" role="img"
+       aria-label="Estimated typical one-week move over time, from {{ spark.lo | pct }} to {{ spark.hi | pct }}">
+    <polyline points="{{ spark.points }}"></polyline>
+    <circle cx="{{ spark.last[0] | round(1) }}" cy="{{ spark.last[1] | round(1) }}" r="3"></circle>
+  </svg>
+  {% endif %}
+  <table>
+    <caption>Saved estimates, newest first. <a href="/app/portfolios/{{ p.id }}/history.csv">Download as CSV</a></caption>
+    <thead><tr><th scope="col">Forecast date</th><th scope="col">Score</th><th scope="col">Typical move, 1 week</th>
+      <th scope="col">Typical move, 1 month</th><th scope="col">Value</th></tr></thead>
+    <tbody>
+    {% for h in history[:60] %}
+    <tr><th scope="row">{{ h.as_of | datew }}</th><td>{{ h.score }}</td><td>{{ h.sigma5 | swing }}</td>
+      <td>{{ h.sigma21 | swing }}</td><td>{{ h.value | money }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="small">History starts when a portfolio is created and is saved each time it refreshes. Edits to
+  holdings also move these figures.</p>
+{% else %}
+<p class="locked">History and CSV download are part of the Pro plan, which is not on sale yet.</p>
+{% endif %}
+
+<h2 class="section">Change notices</h2>
+{% if plan.alerts %}
+  {% for x in alerts %}<p>{{ x.text }}</p>{% else %}<p>No notices so far.</p>{% endfor %}
+  <form method="post" class="card form row">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="alerts">
+    <label class="check"><input type="checkbox" name="enabled" value="yes"{% if p.alerts_enabled %} checked{% endif %}> Show a notice when the estimated one-week swing changes by at least</label>
+    <select name="threshold" aria-label="Threshold">
+      {% for t in thresholds %}<option value="{{ t }}"{% if t == p.alert_threshold %} selected{% endif %}>{{ t }}%</option>{% endfor %}
+    </select>
+    <span>within a week</span>
+    <button type="submit">Save</button>
+  </form>
+  <p class="small">Notices appear here and on your portfolios page. They describe a change in the estimate, with
+  the same rule for everyone. They are not predictions and not suggestions to act. Email delivery is not available yet.</p>
+{% else %}
+<p class="locked">Notices when the estimate changes are part of the Pro plan, which is not on sale yet.</p>
+{% endif %}
+{% endif %}
+
+<h2 class="section">Portfolio settings</h2>
+<form method="post" class="card form row">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="rename">
+  <label for="name">Name</label>
+  <input id="name" name="name" type="text" maxlength="60" required value="{{ p.name }}">
+  <button type="submit">Rename</button>
+</form>
+<details>
+  <summary>Delete this portfolio</summary>
+  <form method="post" class="card form">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="delete">
+    <p>This permanently deletes the portfolio, its holdings and its history.</p>
+    <button type="submit" class="danger">Delete portfolio</button>
+  </form>
+</details>
+
+<p class="small"><a href="/methodology/portfolio-risk/">How these figures are calculated, how they were tested, and their limits</a>.</p>
+{% endblock %}

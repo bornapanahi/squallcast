@@ -1,0 +1,68 @@
+{% extends "webapp/layout.html" %}
+{% block body %}
+<h1>Market risk today</h1>
+<p class="lede">How much stocks, bonds and gold are estimated to swing over the next week and month.
+These are estimates of the size of moves, not of their direction, and they are the same for every visitor.</p>
+{% if not o %}
+<p>No forecasts have been logged yet.</p>
+{% else %}
+{% if o.market %}
+<section class="stats">
+  <div class="stat"><span class="big">{{ o.market.score }}<span class="unit"> / 100</span></span>
+    {% with value = o.market.score %}{% include "webapp/_meter.html" %}{% endwith %}
+    <span>S&amp;P 500 risk score: {{ o.market.level | lower }}</span></div>
+  <div class="stat"><span class="big">{{ o.market.sigma5 | swing }}</span><span>S&amp;P 500, estimated typical move next week</span></div>
+  <div class="stat"><span class="big">{{ o.market.sigma21 | swing }}</span><span>S&amp;P 500, estimated typical move next month</span></div>
+</section>
+{% endif %}
+<p class="small">From forecasts logged after the market close on {{ o.as_of | datew }}. Every forecast is timestamped
+and later checked on the <a href="/scorecard/">public scorecard</a>.</p>
+
+<h2 class="section">In plain English</h2>
+{% for s in text %}<p>{{ s }}</p>{% endfor %}
+{% if spark %}
+<svg class="spark" viewBox="0 0 {{ spark.width }} {{ spark.height }}" role="img"
+     aria-label="S&amp;P 500 estimated typical one-week move since tracking began, from {{ spark.lo | pct }} to {{ spark.hi | pct }}">
+  <polyline points="{{ spark.points }}"></polyline>
+  <circle cx="{{ spark.last[0] | round(1) }}" cy="{{ spark.last[1] | round(1) }}" r="3"></circle>
+</svg>
+<p class="small">S&amp;P 500 estimated typical one-week move for each of the {{ o.n_runs }} daily runs logged so far.</p>
+{% endif %}
+
+{% macro table(rows, caption, first) %}
+<table class="market">
+  <caption>{{ caption }}</caption>
+  <thead><tr><th scope="col">{{ first }}</th><th scope="col">Risk score</th><th scope="col">Typical move, 1 week</th>
+    <th scope="col">90% range, 1 week</th><th scope="col">90% range, 1 month</th><th scope="col">Change in a week</th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+  <tr><th scope="row">{{ r.label }} <span class="small">{{ r.ticker }}</span></th>
+    <td>{{ r.score }} <span class="small">{{ r.level | lower }}</span></td>
+    <td>{{ r.sigma5 | swing }}</td>
+    <td>{{ r.range5[0] | signed }} to {{ r.range5[1] | signed }}</td>
+    <td>{{ r.range21[0] | signed }} to {{ r.range21[1] | signed }}</td>
+    <td>{% if r.change is none %}n/a{% else %}{{ r.change | signed(0) }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+<h2 class="section">Major funds</h2>
+{{ table(o.funds, "Each row is a widely held fund standing in for a part of the market.", "Market") }}
+
+<h2 class="section">Stock market sectors</h2>
+{{ table(o.sectors, "Sector funds, ordered from the largest estimated swing to the smallest.", "Sector") }}
+
+<p class="small">"Typical move" is one standard deviation: if the estimate is right, about two periods in three see a
+smaller move. A 90% range is expected to be missed about one time in ten, and more often during market shocks.
+"Change in a week" compares the one-week estimate with the one made five trading days earlier; it shows n/a until
+enough runs have been logged. The risk score is a fixed 0 to 100 scale, explained on the
+<a href="/methodology/portfolio-risk/">method page</a>.</p>
+{% endif %}
+
+{% if not user %}
+<h2 class="section">Your own portfolio</h2>
+<p>The same estimates can be combined for a portfolio you enter, allowing for how your holdings move together.
+<a href="/account/login/">Sign in</a> to see it.</p>
+{% endif %}
+{% endblock %}

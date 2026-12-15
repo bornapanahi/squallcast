@@ -1,0 +1,5 @@
+{# A 0-100 bar drawn as SVG, so no inline styles or scripts are needed. #}
+<svg class="meter" viewBox="0 0 100 4" preserveAspectRatio="none" role="img" aria-label="Risk score {{ value }} out of 100">
+  <rect class="track" width="100" height="4" rx="2"></rect>
+  <rect class="fill" width="{{ value }}" height="4" rx="2"></rect>
+</svg>
