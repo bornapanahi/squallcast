@@ -3,7 +3,8 @@
 Forecasts **how much** prices are likely to move (volatility), not **which way**.
 No buy or sell signals. Outputs are statistical estimates, not advice.
 
-This repo covers build steps 1 to 3: data pipeline, baseline models, walk-forward backtest.
+This repo covers build steps 1 to 4: data pipeline, baseline models, walk-forward backtest,
+and the daily forecast job with its public, timestamped scorecard.
 
 ## Quick start
 
@@ -28,6 +29,59 @@ python -m tremor.ingest --days 10   # daily top-up
 | `tremor/evaluate.py` | QLIKE score, significance test, range calibration |
 | `tremor/backtest.py` | Runs everything walk-forward and prints the report |
 | `tests/test_no_leakage.py` | Proves forecasts do not change when the future changes |
+| `tremor/sources.py` | Swappable price feed (Yahoo today, a licensed feed before launch) |
+| `tremor/live.py` | Today's forecasts, made exactly the way the backtest made them |
+| `tremor/ledger.py` | Append-only, hash-chained log of every live forecast and outcome |
+| `tremor/scoring.py` | Scores forecasts once their 5 or 21 trading days have passed |
+| `tremor/scorecard.py` | Scorecard numbers and plain-English verdicts |
+| `tremor/site.py`, `tremor/templates/` | Builds the public scorecard pages (static HTML) |
+| `tremor/daily.py` | The daily job: top up prices, score, forecast, rebuild the site |
+| `tests/test_live_scorecard.py` | Ledger, scoring, live-equals-backtest and site tests |
+
+## Daily job and public scorecard (step 4)
+
+```bash
+python -m tremor.daily                 # after the US close: prices, scoring, forecasts, site
+python -m tremor.daily --skip-ingest   # same, with prices already in the database
+python -m tremor.daily --verify        # check the ledger's hash chain
+python -m tremor.site                  # rebuild the pages only
+python -m http.server -d site_build    # preview at http://localhost:8000/scorecard/
+```
+
+Run it once per weekday after 16:15 New York time, for example with cron:
+`30 22 * * 1-5 cd /path/to/tremor && python -m tremor.daily`. It takes about two minutes.
+
+**What gets logged.** For every stock and ETF in the universe on the latest closed trading day,
+and for 5 and 21 trading days ahead: the headline blend, GARCH, the naive 21-day baseline and the
+two learned models on their own, each with its 90% range. That is about 5,400 rows a day.
+
+**Why the record can be trusted.**
+- *Written before the outcome exists.* Each run stores its UTC write time and a deadline: the next
+  market open (holidays ignored, which only makes the deadline stricter). Late runs are kept but
+  excluded from the scorecard. The job refuses to use a session that has not closed yet, because a
+  feed queried during market hours returns a partial bar.
+- *Append-only.* SQLite triggers reject every UPDATE and DELETE. Corrections go in a public notes table.
+- *Tamper-evident.* Each run stores a SHA-256 hash of its forecasts chained to the previous run.
+  `--verify` recomputes it, and the CSV downloads let anyone else do the same. For a timestamp that
+  does not depend on our own clock, publish each day's run hash somewhere public (a git commit, a post).
+- *Same method as the backtest.* Same code, same refit schedule, same range calibration. A test checks
+  that a live forecast equals the backtest's forecast for that day, to six digits.
+- *Scored only when complete.* An outcome is recorded once the close of day t+h exists. Missing prices
+  (delistings) are recorded as `no_data` and counted, not dropped.
+- *Versioned.* `METHOD_VERSION` in `live.py` must be bumped when the method changes; the scorecard
+  then starts the new version's record from zero.
+
+**The ledger file (`data/ledger.sqlite`) cannot be rebuilt.** The price database can be downloaded
+again; the ledger cannot. Back it up after every run.
+
+**Pages** (clean URLs, a title, description and canonical link each, plus sitemap.xml and robots.txt):
+`/scorecard/`, `/scorecard/methodology/`, `/scorecard/backtest/`, `/scorecard/log/` and one page per
+day (`/scorecard/log/2026-12-14/`, marked noindex because they are mostly tables). Raw data is at
+`/scorecard/data/forecasts.csv` and `runs.csv`. Set `TREMOR_SITE_URL` and `TREMOR_SITE_NAME` once
+the name and domain are chosen. Verdicts stay at "too early to judge" until 60 trading days are scored.
+
+**Swapping the data feed.** Write a `PriceSource` subclass in `tremor/sources.py`, register it, and set
+`TREMOR_PRICE_SOURCE`. Each run records which source it used.
 
 ## How the backtest stays honest
 

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }}</title>
+<meta name="description" content="{{ page.description }}">
+<link rel="canonical" href="{{ page.url }}">
+{% if not page.index %}<meta name="robots" content="noindex, follow">
+{% endif %}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="{{ site_name }}">
+<meta property="og:title" content="{{ page.title }}">
+<meta property="og:description" content="{{ page.description }}">
+<meta property="og:url" content="{{ page.url }}">
+<meta name="twitter:card" content="summary">
+<link rel="stylesheet" href="/static/style.css">
+{% block head %}{% endblock %}
+</head>
+<body>
+<header class="site">
+  <a class="brand" href="/">{{ site_name }}</a>
+  <nav aria-label="Scorecard">
+    <a href="/scorecard/"{% if page.path == '/scorecard/' %} aria-current="page"{% endif %}>Scorecard</a>
+    <a href="/scorecard/methodology/"{% if page.path == '/scorecard/methodology/' %} aria-current="page"{% endif %}>How it works</a>
+    <a href="/scorecard/backtest/"{% if page.path == '/scorecard/backtest/' %} aria-current="page"{% endif %}>Backtest</a>
+    <a href="/scorecard/log/"{% if page.path.startswith('/scorecard/log/') %} aria-current="page"{% endif %}>Forecast log</a>
+  </nav>
+</header>
+<main>
+{% block content %}{% endblock %}
+</main>
+<footer class="site">
+  <p><strong>Important:</strong> these are statistical estimates of how much prices may move, not predictions
+  of which way they will move. They are not investment advice and not a recommendation to buy, sell or hold
+  anything. Every visitor sees the same numbers, made the same way. Ranges are missed about one time in ten
+  by design, and more often during market shocks. Past accuracy does not guarantee future accuracy.</p>
+  <p>Price data: {{ data_source }}{% if data_source == 'yahoo' %} (Yahoo Finance, free and unofficial){% endif %}.
+  Page built {{ updated | ts }}.</p>
+</footer>
+</body>
+</html>

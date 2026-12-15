@@ -21,3 +21,21 @@ AUX_TICKERS = ["^VIX"]
 HORIZONS = [5, 21]                 # forecast the next week and next month (trading days)
 TRADING_DAYS = 252
 MIN_HISTORY = 504                  # ~2 years of data before we forecast a ticker
+
+# ------------------------------------------------ live forecasts and scorecard
+import os as _os
+
+# The forecast ledger is the product's track record. Unlike the price database it
+# can NEVER be rebuilt, so it lives in its own file. Back it up.
+LEDGER_PATH = Path(_os.environ.get("TREMOR_LEDGER", DATA_DIR / "ledger.sqlite"))
+SITE_DIR = Path(_os.environ.get("TREMOR_SITE_DIR", ROOT / "site_build"))
+
+# Where prices come from. "yahoo" is free but unofficial and not licensed for
+# commercial use; swap in a licensed feed before launch (see tremor/sources.py).
+PRICE_SOURCE = _os.environ.get("TREMOR_PRICE_SOURCE", "yahoo")
+
+# Public site. The final product name is undecided, so it is set in one place.
+SITE_NAME = _os.environ.get("TREMOR_SITE_NAME", "Tremor")
+SITE_URL = _os.environ.get("TREMOR_SITE_URL", "https://example.com").rstrip("/")
+
+MARKET_TZ = "America/New_York"
