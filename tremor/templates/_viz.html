@@ -14,12 +14,8 @@
 
 {# The 0-100 risk score on the six-band scale. Band edges are the scores where each level
    starts: the annual volatility bounds in webapp/risk.py LEVELS (6%, 11%, 18%, 28%, 45%)
-<<<<<<< HEAD
-   put through the same fixed log scale, which gives 20, 37, 51, 64 and 77. #}
-=======
    put through the same fixed log scale, which gives 20, 37, 51, 64 and 77.
    tests/test_design.py fails if these drift from risk.py. #}
->>>>>>> origin/main
 {% macro gauge(score, level, compact=False) -%}
 {% set edges = [0, 20, 37, 51, 64, 77, 100] %}
 {% set s = [[score | float, 0] | max, 100] | min %}
