@@ -12,7 +12,7 @@ once each period has ended. A miss is expected about one time in ten.</p>
     <th scope="col">Next month: 90% range</th><th scope="col">Real move</th></tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><th scope="row">{{ r.ticker }}</th><td>{{ r.name }}</td>
+    <tr><th scope="row">{% if ticker_paths and r.ticker in ticker_paths %}<a href="{{ ticker_paths[r.ticker] }}">{{ r.ticker }}</a>{% else %}{{ r.ticker }}{% endif %}</th><td>{{ r.name }}</td>
     {% for h in (5, 21) %}
       {% set c = r[h] %}
       {% if c %}

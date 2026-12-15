@@ -32,6 +32,7 @@
     <span>{{ site_name }}</span>
   </a>
   <nav aria-label="Main">
+    <a href="/risk/"{% if page.path.startswith('/risk/') or page.path.startswith('/etf/') %} aria-current="page"{% endif %}>Stocks &amp; ETFs</a>
     <a href="/scorecard/"{% if page.path == '/scorecard/' %} aria-current="page"{% endif %}>Scorecard</a>
     <a href="/scorecard/methodology/"{% if page.path == '/scorecard/methodology/' %} aria-current="page"{% endif %}>How it works</a>
     <a href="/scorecard/backtest/"{% if page.path == '/scorecard/backtest/' %} aria-current="page"{% endif %}>Backtest</a>
@@ -58,7 +59,7 @@
   Page built {{ updated | ts }}.</p>
   {% endif %}
   <nav aria-label="Footer">
-    <a href="/">Home</a><a href="/scorecard/">Scorecard</a><a href="/about/">About</a><a href="/privacy/">Privacy</a>
+    <a href="/">Home</a><a href="/scorecard/">Scorecard</a><a href="/risk/">Stocks</a><a href="/etf/">ETFs</a><a href="/about/">About</a><a href="/privacy/">Privacy</a>
     {% if contact_email %}<a href="mailto:{{ contact_email }}">Contact</a>{% endif %}
   </nav>
 </footer>
