@@ -18,7 +18,7 @@ from pathlib import Path
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import config, ledger, live, scorecard, waitlist
+from . import config, ledger, live, recap, scorecard, waitlist
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
@@ -149,6 +149,7 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
         runs = ledger.read_runs(con)
         notes = ledger.read_notes(con)
         chain_ok, chain_msg = ledger.verify_chain(con)
+        recaps = recap.read_all(con)
     on_time = all_fc[all_fc["on_time"] == 1]
     current = on_time[on_time["method_version"] == live.METHOD_VERSION]
     horizons = [scorecard.score_horizon(current, h) for h in config.HORIZONS]
@@ -200,6 +201,8 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
                           f"{f_date(r.as_of)}, with their 90% ranges and, once known, the real outcome.",
                           "day.html", index=False, run=r, rows=rows))
 
+    pages += recap.pages(recaps, Page)
+
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -212,6 +215,7 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
     data.mkdir(parents=True, exist_ok=True)
     all_fc.sort_values(["as_of", "horizon", "model", "ticker"]).to_csv(data / "forecasts.csv", index=False)
     runs.to_csv(data / "runs.csv", index=False)
+    recap.write_feed(out, env, recaps, now)
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {config.SITE_URL}/sitemap.xml\n")
     (out / "sitemap.xml").write_text(env.get_template("sitemap.xml").render(
         pages=[p for p in pages if p.index], lastmod=now.strftime("%Y-%m-%d")))
