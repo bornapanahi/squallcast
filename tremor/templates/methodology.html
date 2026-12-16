@@ -30,7 +30,7 @@ day{{ '' if missed | length == 1 else 's' }}{% if missed %} ({{ missed | join(',
   <li>The ledger refuses changes and deletions. Mistakes are fixed by adding a public correction note.</li>
   <li>Each daily run stores a SHA-256 fingerprint of its forecasts, chained to the previous run's
     fingerprint. Changing any past forecast breaks the chain. Current status: <strong>{{ 'verified' if chain_ok else 'FAILED' }}</strong> ({{ chain_msg }}).</li>
-  <li>All forecasts, outcomes and fingerprints are published as CSV files, so anyone can recompute them.</li>
+  <li>All forecasts, fingerprints and whether each scored forecast landed inside its range are published as CSV files, so anyone can recompute the fingerprints and recount the hit rate.</li>
 </ul>
 
 <h2>How forecasts are scored</h2>

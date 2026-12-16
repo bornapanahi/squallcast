@@ -295,5 +295,16 @@ def test_daily_job_end_to_end(env, synth, monkeypatch):
     assert "https://tremor.test/scorecard/methodology/" in sm and "/log/20" not in sm
     csv = pd.read_csv(root / "scorecard" / "data" / "forecasts.csv")
     assert len(csv) == len(ledger.read_forecasts(sqlite3.connect(config.LEDGER_PATH), on_time_only=False))
+    # realised outcomes are close to raw price data: they stay in the private ledger, not the public CSV
+    assert not {"realized_ret", "realized_var", "qlike"} & set(csv.columns)
+    assert {"sigma", "mult90", "created_at", "inside90", "status"} <= set(csv.columns)
     assert "Too early to judge" in pages["/scorecard/"]
     assert site.build(root) == root                                     # rebuild is repeatable
+
+
+def test_daily_log_shows_hit_or_miss_but_not_the_realised_move():
+    df = pd.DataFrame([dict(as_of="2026-12-14", ticker="AAA", horizon=5, model=live.HEADLINE, sigma=0.03,
+                            mult90=1.6, status="scored", realized_ret=0.0123, inside90=1)])
+    from tremor import site
+    (row,) = site.day_rows(df, "2026-12-14", {"AAA": "Alpha"})
+    assert row[5]["inside"] is True and "actual" not in row[5]

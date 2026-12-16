@@ -114,6 +114,20 @@ def missed_days(runs: pd.DataFrame) -> list[str]:
     return [d for d in days if d not in have]
 
 
+# Columns published in /scorecard/data/forecasts.csv. This is an allowlist on purpose: realised
+# returns and variances are close to raw price data, which our free data source does not let us
+# redistribute, so they stay in the private ledger. QLIKE is left out too, because together with
+# sigma it gives back the realised variance. inside90 (did the move land inside the range: 1 or 0)
+# is kept so anyone can recount the published coverage figures.
+PUBLIC_FORECAST_COLUMNS = ["as_of", "ticker", "horizon", "model", "sigma", "mult90", "run_id", "created_at",
+                           "on_time", "method_version", "end_date", "status", "inside90", "scored_at"]
+
+
+def public_forecasts(df: pd.DataFrame) -> pd.DataFrame:
+    """The ledger's forecasts trimmed to the columns that are safe to publish."""
+    return df.sort_values(["as_of", "horizon", "model", "ticker"])[PUBLIC_FORECAST_COLUMNS]
+
+
 def day_rows(df: pd.DataFrame, as_of: str, names: dict) -> list[dict]:
     d = df[(df["as_of"] == as_of) & (df["model"] == live.HEADLINE)]
     out = {}
@@ -121,8 +135,7 @@ def day_rows(df: pd.DataFrame, as_of: str, names: dict) -> list[dict]:
         row = out.setdefault(r.ticker, {"ticker": r.ticker, "name": names.get(r.ticker, "")})
         lo, hi = scorecard.pct_range(r.sigma, r.mult90)
         cell = dict(lo=lo, hi=hi, status=r.status)
-        if r.status == "scored":
-            cell["actual"] = (math.exp(r.realized_ret) - 1) * 100
+        if r.status == "scored":                 # hit or miss only: the realised move itself stays private
             cell["inside"] = bool(r.inside90)
         row[int(r.horizon)] = cell
     return [out[k] for k in sorted(out)]
@@ -223,7 +236,7 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
     shutil.copytree(STATIC, out / "static")
     data = out / "scorecard" / "data"
     data.mkdir(parents=True, exist_ok=True)
-    all_fc.sort_values(["as_of", "horizon", "model", "ticker"]).to_csv(data / "forecasts.csv", index=False)
+    public_forecasts(all_fc).to_csv(data / "forecasts.csv", index=False)
     runs.to_csv(data / "runs.csv", index=False)
     recap.write_feed(out, env, recaps, now)
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {config.SITE_URL}/sitemap.xml\n")
