@@ -56,6 +56,7 @@ MONEY_MARKET = {"SPAXX", "FDRXX", "FZFXX", "SPRXX", "FZDXX", "FTEXX", "SWVXX", "
                 "VMFXX", "VMRXX", "VUSXX", "TTTXX", "QACDS", "MMDA1", "MMDA12"}
 
 UNIT_WORDS = {"shares": "shares", "share": "shares", "sh": "shares", "shs": "shares", "units": "shares",
+              "unit": "shares",
               "usd": "usd", "dollars": "usd", "dollar": "usd"}
 
 
@@ -238,6 +239,10 @@ def _parse_table(rows, start, cols, header, problems, line_of) -> tuple[list[Hol
 # ------------------------------------------------------------------ plain lists
 
 _LIST_LINE = re.compile(r"^\s*\$?([A-Za-z][A-Za-z0-9.\-/]{0,11}\**)\s*[,;:\t=|]?\s*(.*?)\s*$")
+# The amount first: "25 AAPL", "$1,500 MSFT", "10 shares of AAPL", "40% SPY".
+_AMOUNT_FIRST = re.compile(r"^\s*(\(?[$]?\s*[\d][\d,]*(?:\.\d+)?\s*%?\)?|\$?\s*\.\d+)\s*"
+                           r"(?:(shares?|shs|sh|units|usd|dollars?)\s+)?(?:of\s+)?[,;:\t=|]?\s*"
+                           r"\$?([A-Za-z][A-Za-z0-9.\-/]{0,11}\**)\s*$", re.IGNORECASE)
 
 
 def _parse_list(lines: list[str], plain_unit: str, problems) -> list[Holding]:
@@ -245,6 +250,15 @@ def _parse_list(lines: list[str], plain_unit: str, problems) -> list[Holding]:
     for n, raw in enumerate(lines, start=1):
         if not raw.strip() or raw.lstrip().startswith("#"):
             continue
+        if not re.search(r"\d", raw) and not re.fullmatch(r"\s*\$?[A-Za-z][A-Za-z.\-/]{0,5}\s*", raw):
+            # No number at all: a heading such as "IRA account". Shown as skipped, not as an error.
+            problems.append(Problem(n, _short(raw), "No number on this line, read as a heading and skipped.",
+                                    skipped=True))
+            continue
+        first = _AMOUNT_FIRST.match(raw)
+        if first:
+            word = (first.group(2) or "").lower()
+            raw = f"{first.group(3)} {first.group(1)}" + (f" {word}" if word else "")
         m = _LIST_LINE.match(raw)
         if not m:
             problems.append(Problem(n, _short(raw), "Write one holding per line: a ticker, then an amount, "

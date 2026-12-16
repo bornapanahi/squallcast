@@ -57,7 +57,8 @@ and about 40 major ETFs. Mutual funds, bonds, options and stocks outside the S&a
 </table></div>
 {% endif %}
 {% if preview.skipped %}<p class="small">Also skipped: {{ preview.skipped | length }} line{{ '' if preview.skipped | length == 1 else 's' }}
-that {{ 'is' if preview.skipped | length == 1 else 'are' }} not a holding (totals, pending activity or zero amounts).</p>{% endif %}
+that {{ 'is' if preview.skipped | length == 1 else 'are' }} not a holding (headings, totals, pending activity or
+zero amounts).</p>{% endif %}
 
 {% if preview.can_confirm %}
 <form method="post" class="card form row">
@@ -80,7 +81,8 @@ that {{ 'is' if preview.skipped | length == 1 else 'are' }} not a holding (total
   <label for="text">Or paste your holdings</label>
   <textarea id="text" name="text" rows="8" spellcheck="false" autocapitalize="characters"
     placeholder="AAPL 10&#10;MSFT $2,500&#10;SPY 40%&#10;CASH $1,000">{{ text }}</textarea>
-  <p class="small">One holding per line: a ticker, then an amount. A <strong>$</strong> means dollars and a
+  <p class="small">One holding per line: a ticker and an amount, in either order (AAPL 10 or 10 AAPL).
+  Lines without a number, such as account names, are skipped. A <strong>$</strong> means dollars and a
   <strong>%</strong> means a share of the portfolio. You can also paste a table copied from your broker's website,
   including its header row.</p>
 
