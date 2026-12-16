@@ -119,7 +119,7 @@ def check_addresses(root=None):
         html = p.read_text()
         canon = seo.canonical_of(html)
         assert canon and canon.startswith(URL + "/"), p
-        rel = "/" + str(p.parent.relative_to(root)).strip(".") + "/"
+        rel = "/" + p.parent.relative_to(root).as_posix().strip(".") + "/"
         assert canon == URL + rel.replace("//", "/"), p          # each page is canonical to itself
         assert "https://example.com" not in html, p
         for block in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S):
@@ -141,7 +141,7 @@ def test_every_address_uses_the_site_url_with_ticker_pages(env, monkeypatch):
     monkeypatch.setattr(tickerpages, "INDEX_MIN_DAYS", 20)
     fill_ledger(30)
     pages = check_addresses(site.build())
-    paths = {str(p.parent.relative_to(config.SITE_DIR)) for p in pages}
+    paths = {p.parent.relative_to(config.SITE_DIR).as_posix() for p in pages}
     assert "risk/aapl" in paths and "etf/spy" in paths and any(p.startswith("scorecard/log/") for p in paths)
     locs = (config.SITE_DIR / "sitemap.xml").read_text()
     assert f"{URL}/risk/aapl/" in locs
