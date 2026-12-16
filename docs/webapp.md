@@ -76,6 +76,24 @@ about threefold, and the correlation method lands close to target.
 - **Simplifications:** fixed weights over the window, zero expected return, cash never moves, no
   options, shorts, leverage or uncovered tickers.
 
+## Importing holdings
+
+`/app/portfolios/<id>/import/` (code in `importer.py`, tests in `tests/test_import.py`) adds many holdings at
+once from a broker's positions CSV or a pasted list. No broker linking and no outside service.
+
+- **Tables:** finds the header row (anywhere in the first 40 lines) by its symbol column plus a share count,
+  market value or percent column, so Fidelity, Schwab, Vanguard and E*TRADE style exports work. Titles, totals,
+  pending activity and disclaimers are skipped; a trades table below the positions ends the read; a repeated
+  header (one section per account) is followed. The same ticker in several accounts is added up.
+- **Lists:** one holding per line, `AAPL 10`, `MSFT $2,500`, `SPY 40%`. Plain numbers are shares unless the
+  user picks dollars.
+- Shares are preferred over value, and value over percent. Percent-only lists become dollars out of a total
+  (default $10,000; only proportions affect risk). Money market sweep funds count as cash.
+- Options, shorts, negative amounts and unreadable lines are listed by line number; uncovered tickers are shown
+  and left out. Nothing is saved until the user confirms; the confirm step re-checks every row and the
+  50-holding limit, all or nothing. The uploaded file is never stored (limit 256 KB; Excel and PDF are refused
+  with instructions).
+
 ## Limits
 
 The site is free and there are no tiers. Fixed limits live in one place, `settings.LIMITS`: 5 portfolios

@@ -1,0 +1,110 @@
+{% extends "webapp/layout.html" %}
+{% block body %}
+<p class="small"><a href="/app/portfolios/{{ p.id }}/">← Back to {{ p.name }}</a></p>
+<h1>Import holdings</h1>
+<p>Add many holdings at once to <strong>{{ p.name }}</strong>, from a file your broker lets you download or a list you
+paste. You will see what was found before anything is saved.</p>
+
+{% if preview %}
+<h2 class="section">Check before saving</h2>
+<p>{% if preview.kind == 'table' %}Read as a table{% if preview.columns %}, using the columns
+{% for k, v in preview.columns.items() %}<strong>{{ v }}</strong>{{ ', ' if not loop.last else '' }}{% endfor %}{% endif %}.
+{% else %}Read as a list, one holding per line.{% endif %}
+{{ preview.n_ok }} holding{{ '' if preview.n_ok == 1 else 's' }} can be imported.
+{% if preview.mode == 'replace' %}The current holdings will be <strong>replaced</strong>{% if preview.removed %}, so
+{{ preview.removed | join(', ') }} will be removed{% endif %}.{% else %}They will be added to the current holdings{% if preview.updated %};
+the amounts for {{ preview.updated | join(', ') }} will be replaced by the imported ones{% endif %}.{% endif %}
+{{ ' ' }}The portfolio will have {{ preview.final_count }} holding{{ '' if preview.final_count == 1 else 's' }}
+(limit {{ limits.max_holdings }}).</p>
+{% if preview.weight_total %}<p class="small">Your list gave percentages. They were turned into dollar amounts out of
+{{ preview.weight_total | money }}. Only the proportions affect the risk figures; the total only changes the values shown.</p>{% endif %}
+
+{% for e in preview.errors %}<p class="flash error" role="alert">{{ e }}</p>{% endfor %}
+
+{% if preview.rows %}
+<div class="table-wrap"><table class="holdings">
+  <caption>What was found. Holdings given in shares will be valued at the latest closing price.</caption>
+  <thead><tr><th scope="col">Holding</th><th scope="col">Amount</th><th scope="col">Value now</th>
+    <th scope="col">Status</th></tr></thead>
+  <tbody>
+  {% for r in preview.rows %}
+  <tr>
+    <th scope="row">{{ r.ticker }}{% if r.name %}<br><span class="small">{{ r.name }}</span>{% endif %}</th>
+    <td>{% if r.unit == 'usd' %}{{ r.amount | money }}{% else %}{{ '%g' | format(r.amount) }} shares{% endif %}</td>
+    <td>{{ r.value | money if r.value is not none else '' }}</td>
+    <td>{% if r.ok %}Will be imported{% else %}<span class="warn">Not covered, will be left out</span>{% endif %}
+      {% if r.note %}<br><span class="small">{{ r.note }}</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% if preview.uncovered %}
+<p class="warn">{{ preview.uncovered | join(', ') }} {{ 'is' if preview.uncovered | length == 1 else 'are' }} not covered
+by our forecasts, so {{ 'it' if preview.uncovered | length == 1 else 'they' }} will be left out. We cover S&amp;P 500 stocks
+and about 40 major ETFs. Mutual funds, bonds, options and stocks outside the S&amp;P 500 are not covered yet.</p>
+{% endif %}
+
+{% if preview.problems %}
+<h3>Lines that could not be read</h3>
+<div class="table-wrap"><table>
+  <thead><tr><th scope="col">Line</th><th scope="col">Text</th><th scope="col">Problem</th></tr></thead>
+  <tbody>
+  {% for x in preview.problems %}
+  <tr><td>{{ x.line or '' }}</td><td><code>{{ x.text }}</code></td><td>{{ x.message }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+{% if preview.skipped %}<p class="small">Also skipped: {{ preview.skipped | length }} line{{ '' if preview.skipped | length == 1 else 's' }}
+that {{ 'is' if preview.skipped | length == 1 else 'are' }} not a holding (totals, pending activity or zero amounts).</p>{% endif %}
+
+{% if preview.can_confirm %}
+<form method="post" class="card form row">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="step" value="confirm">
+  <input type="hidden" name="mode" value="{{ preview.mode }}"><input type="hidden" name="rows" value="{{ preview.encoded }}">
+  <button type="submit">Save {{ preview.n_ok }} holding{{ '' if preview.n_ok == 1 else 's' }}</button>
+  <a href="/app/portfolios/{{ p.id }}/">Cancel</a>
+</form>
+{% endif %}
+<p class="small">Not right? Change the file or the text below and check again.</p>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="card form">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="step" value="preview">
+  <label for="file">Upload a CSV file</label>
+  <input id="file" name="file" type="file" accept=".csv,.txt,.tsv,text/csv,text/plain">
+  <p class="small">Most brokers offer a "positions" or "holdings" download as CSV. Up to {{ max_kb }} KB.
+  Excel files need to be saved as CSV first.</p>
+
+  <label for="text">Or paste your holdings</label>
+  <textarea id="text" name="text" rows="8" spellcheck="false" autocapitalize="characters"
+    placeholder="AAPL 10&#10;MSFT $2,500&#10;SPY 40%&#10;CASH $1,000">{{ text }}</textarea>
+  <p class="small">One holding per line: a ticker, then an amount. A <strong>$</strong> means dollars and a
+  <strong>%</strong> means a share of the portfolio. You can also paste a table copied from your broker's website,
+  including its header row.</p>
+
+  <label for="plain_unit">Numbers without $ or % are</label>
+  <select id="plain_unit" name="plain_unit">
+    <option value="shares"{% if plain_unit == 'shares' %} selected{% endif %}>shares</option>
+    <option value="usd"{% if plain_unit == 'usd' %} selected{% endif %}>US dollars</option>
+  </select>
+
+  <label for="weight_total">If you give percentages: total portfolio value in dollars (optional)</label>
+  <input id="weight_total" name="weight_total" type="text" inputmode="decimal" placeholder="10000" value="{{ weight_total }}">
+
+  <fieldset>
+    <legend>What to do with the {{ n_now }} holding{{ '' if n_now == 1 else 's' }} already in this portfolio</legend>
+    <label class="check"><input type="radio" name="mode" value="add"{% if mode != 'replace' %} checked{% endif %}>
+      Keep them, and add the imported ones (an imported ticker that is already listed gets the new amount)</label>
+    <label class="check"><input type="radio" name="mode" value="replace"{% if mode == 'replace' %} checked{% endif %}>
+      Replace them with the imported ones</label>
+  </fieldset>
+  <button type="submit">Check the import</button>
+</form>
+
+<p class="small">Your file is read once to find the holdings and is not stored. Account numbers and other details in
+it are ignored. Only tickers and amounts are saved, and only after you press Save. No connection to your broker is
+made. Stocks and ETFs are matched by ticker; cash and money market funds are counted as cash, which is assumed not to
+move. A portfolio can have up to {{ limits.max_holdings }} holdings.</p>
+{% endblock %}
