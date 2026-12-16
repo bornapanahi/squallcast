@@ -9,8 +9,10 @@ The promises being tested:
 - a fresh server without a disk loads the newest stored bundle, and never replaces live data.
 """
 import io
+import os
 import sqlite3
 import tarfile
+import tempfile
 from datetime import datetime, timezone
 
 import pytest
@@ -21,6 +23,23 @@ from tremor import backup, config, publish
 from tremor.webapp import settings
 
 from test_webapp import WEEK1, add_run, fake_prices  # noqa: E402  (shared fixtures)
+
+
+def _can_symlink() -> bool:
+    """Publishing swaps the live pages with a symlink. Windows only allows
+    symlinks with Developer Mode on (or as admin); Linux hosts always can."""
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            os.symlink("target", os.path.join(d, "link"))
+            return True
+        except OSError:
+            return False
+
+
+needs_symlinks = pytest.mark.skipif(
+    not _can_symlink(),
+    reason="this system cannot create symlinks (on Windows, turn on Developer Mode)",
+)
 
 TOKEN = "test-token-0123456789abcdef"
 
@@ -91,6 +110,7 @@ def test_routes_need_the_token(server, tmp_path, monkeypatch):
     assert not config.LEDGER_PATH.exists()
 
 
+@needs_symlinks
 def test_good_bundle_goes_live_and_is_served(server, tmp_path):
     r = send(server, bundle(tmp_path, WEEK1[:2], "day one", "1.tar.gz"))
     assert r.status_code == 200, r.text
@@ -110,6 +130,7 @@ def test_good_bundle_goes_live_and_is_served(server, tmp_path):
     assert server.get("/market/").status_code == 200
 
 
+@needs_symlinks
 def test_old_page_copies_are_cleaned_up(server, tmp_path):
     for i in range(4):
         assert send(server, bundle(tmp_path, WEEK1[:i + 1], f"v{i}", f"{i}.tar.gz")).status_code == 200
@@ -119,6 +140,7 @@ def test_old_page_copies_are_cleaned_up(server, tmp_path):
     assert not list(config.SITE_DIR.parent.glob(".upload-*"))
 
 
+@needs_symlinks
 def test_bundle_that_loses_history_is_refused(server, tmp_path):
     assert send(server, bundle(tmp_path, WEEK1[:3], "full", "1.tar.gz")).status_code == 200
     shorter = bundle(tmp_path, WEEK1[:2], "shorter", "2.tar.gz")
@@ -131,6 +153,7 @@ def test_bundle_that_loses_history_is_refused(server, tmp_path):
     assert runs_in(config.LEDGER_PATH) == 2
 
 
+@needs_symlinks
 def test_different_history_is_refused(server, tmp_path):
     assert send(server, bundle(tmp_path, WEEK1[:2], "alpha-site", "1.tar.gz")).status_code == 200
     other = bundle(tmp_path, [WEEK1[0], WEEK1[2], WEEK1[3]], "beta-site", "2.tar.gz")
@@ -198,6 +221,7 @@ def test_account_backup_round_trip(server, tmp_path, monkeypatch):
         publish.restore_backup(path)
 
 
+@needs_symlinks
 def test_fresh_server_loads_the_stored_bundle(server, tmp_path):
     b = bundle(tmp_path, WEEK1[:2], "stored-day")
 
