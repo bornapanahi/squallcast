@@ -50,7 +50,7 @@ def change_words(now: float, before: float) -> str:
 
 
 def headline(r: dict) -> list[str]:
-    """The basic picture. Shown on every plan."""
+    """The basic picture."""
     v, w, m = r["value"], r["h"][str(H_WEEK)], r["h"][str(H_MONTH)]
     out = [
         f"Based on forecasts logged after the market close on {date_words(r['as_of'])}, the estimated typical "
@@ -111,7 +111,7 @@ def concentration(r: dict) -> list[str]:
 
 
 def ranges(r: dict) -> list[str]:
-    """90% ranges. Pro plan."""
+    """90% ranges."""
     v, w, m = r["value"], r["h"][str(H_WEEK)], r["h"][str(H_MONTH)]
     return [
         f"Estimated 90% range for the next week: {signed(w['lo'])} to {signed(w['hi'])} "

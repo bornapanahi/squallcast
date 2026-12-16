@@ -32,8 +32,8 @@ ledger at `data/ledger.sqlite` (restore one with `python -m tremor.backup restor
 | `security.py` | Password hashing, sign-in sessions, CSRF checks, rate limits |
 | `store.py` | Database tables (accounts, portfolios, holdings, history, notices) |
 | `views.py`, `server.py` | The pages and the web server |
-| `settings.py` | Plan limits and deployment settings |
-| `admin.py` | Command-line tasks: set a user's plan, refresh all portfolios |
+| `settings.py` | Limits and deployment settings |
+| `admin.py` | Command-line tasks: list users, refresh all portfolios |
 
 ## How portfolio risk is calculated
 
@@ -76,22 +76,11 @@ about threefold, and the correlation method lands close to target.
 - **Simplifications:** fixed weights over the window, zero expected return, cash never moves, no
   options, shorts, leverage or uncovered tickers.
 
-## Free and Pro
+## Limits
 
-Limits live in one place, `settings.PLANS`. Every plan gets the same forecasts and formula.
-
-| | Free | Pro |
-| --- | --- | --- |
-| Portfolios | 1 | 50 |
-| Holdings per portfolio | 10 | 100 |
-| Refresh | Weekly (last run of the last completed week) | After every daily run |
-| 90% ranges, history, change notices | No | Yes |
-
-There is no payment code. Pro is switched on by hand:
-
-```bash
-python -m tremor.webapp.admin set-plan someone@example.com pro
-```
+The site is free and there are no tiers. Fixed limits live in one place, `settings.LIMITS`: 5 portfolios
+per account and 50 holdings per portfolio. Everyone gets the same forecasts and formula, refreshed after
+every daily run, with ranges, history and change notices. There is no payment code.
 
 Change notices appear inside the app only. Email delivery needs the mailer from the waitlist work.
 

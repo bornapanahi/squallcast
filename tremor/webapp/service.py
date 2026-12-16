@@ -1,8 +1,7 @@
 """What the app does, without any web code: read forecasts from the ledger, work
 out a portfolio's risk, keep its history, and raise change notices.
 
-Every user's figures come from the same forecasts and the same formula. A plan
-only changes how often a portfolio is refreshed and which views are shown.
+Every user's figures come from the same forecasts and the same formula.
 """
 from __future__ import annotations
 
@@ -110,25 +109,9 @@ def ticker_history(tickers: list[str]) -> dict[str, list[tuple[str, float, float
             for t, days in tmp.items()}
 
 
-def weekly_anchor(dates: list[str]) -> str | None:
-    """The run that free-plan portfolios use: the last run of the most recent
-    COMPLETED week (a Friday run, or the last run of a week once a later week has
-    a run). Before the first week completes, the latest run is used."""
-    if not dates:
-        return None
-    last_week = date.fromisoformat(dates[-1]).isocalendar()[:2]
-    for d in reversed(dates):
-        dd = date.fromisoformat(d)
-        if dd.isocalendar()[:2] != last_week or dd.weekday() >= 4:
-            return d
-    return dates[-1]
-
-
-def target_as_of(plan: settings.Plan, dates: list[str] | None = None) -> str | None:
+def target_as_of(dates: list[str] | None = None) -> str | None:
     dates = run_dates() if dates is None else dates
-    if not dates:
-        return None
-    return dates[-1] if plan.daily else weekly_anchor(dates)
+    return dates[-1] if dates else None
 
 
 # ------------------------------------------------------------------ holdings
@@ -240,17 +223,15 @@ def clean_name(raw: str) -> str:
 
 
 def create_portfolio(con, user, name: str, now: datetime | None = None) -> int:
-    plan = settings.plan(user.plan)
-    if len(list_portfolios(con, user.id)) >= plan.max_portfolios:
-        raise UserError(f"The {plan.label} plan includes {plan.max_portfolios} "
-                        f"portfolio{'' if plan.max_portfolios == 1 else 's'}.")
+    limit = settings.LIMITS.max_portfolios
+    if len(list_portfolios(con, user.id)) >= limit:
+        raise UserError(f"You can have up to {limit} portfolios.")
     return con.execute(sa.insert(store.portfolios).values(
         user_id=user.id, name=clean_name(name), created_at=store.iso(now or store.now()))).inserted_primary_key[0]
 
 
 def set_holding(con, user, portfolio, ticker_raw: str, amount_raw: str, unit: str) -> str:
     """Add a holding, or replace the amount if the ticker is already there."""
-    plan = settings.plan(user.plan)
     ticker = clean_ticker(ticker_raw)
     amount = parse_amount(amount_raw)
     if ticker == CASH:
@@ -268,8 +249,8 @@ def set_holding(con, user, portfolio, ticker_raw: str, amount_raw: str, unit: st
     if existing:
         con.execute(sa.update(h).where(h.c.id == existing.id).values(amount=amount, unit=unit))
         return ticker
-    if len(get_holdings(con, portfolio.id)) >= plan.max_holdings:
-        raise UserError(f"The {plan.label} plan includes up to {plan.max_holdings} holdings per portfolio.")
+    if len(get_holdings(con, portfolio.id)) >= settings.LIMITS.max_holdings:
+        raise UserError(f"A portfolio can have up to {settings.LIMITS.max_holdings} holdings.")
     con.execute(sa.insert(h).values(portfolio_id=portfolio.id, ticker=ticker, amount=amount, unit=unit))
     return ticker
 
@@ -290,14 +271,11 @@ def _snapshot_row(con, portfolio_id: int, as_of: str):
 def ensure_snapshot(con, user, portfolio, now: datetime | None = None) -> dict | None:
     """The portfolio's current figures, calculated and saved if they are not already.
 
-    Free plan: uses the last run of the most recent completed week. Pro: the latest
-    daily run. Editing holdings recalculates with the same run, so a free
-    portfolio cannot be turned into a daily one by re-saving it.
+    Uses the latest daily run.
     Returns None when there is nothing to show (no holdings, or no forecast data yet)."""
-    plan = settings.plan(user.plan)
     rows = get_holdings(con, portfolio.id)
     model = riskmodel.load()
-    as_of = target_as_of(plan)
+    as_of = target_as_of()
     if not rows or model is None or as_of is None:
         return None
     hh = holdings_hash(rows)
@@ -319,7 +297,7 @@ def ensure_snapshot(con, user, portfolio, now: datetime | None = None) -> dict |
                 con.execute(sa.insert(s).values(**values))
     except IntegrityError:               # another request saved the same snapshot a moment ago
         return result
-    if plan.alerts and portfolio.alerts_enabled:
+    if portfolio.alerts_enabled:
         check_alert(con, portfolio, as_of, hh, values["sigma5"], now)
     return result
 

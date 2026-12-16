@@ -49,31 +49,14 @@ WRITES_PER_USER = (120, 60 * 60)      # portfolio edits; stops a script hammerin
 
 
 @dataclass(frozen=True)
-class Plan:
-    key: str
-    label: str
+class Limits:
     max_portfolios: int
     max_holdings: int
-    daily: bool          # False = figures refresh once a week, True = after every daily run
-    ranges: bool         # 90% range estimates
-    history: bool        # past risk figures and CSV download
-    alerts: bool         # notices when the estimated swing changes
 
 
-# The free/Pro split from the project plan. There is no payment code: a user's
-# plan is a column in the users table, changed with `python -m tremor.webapp.admin set-plan`.
-# Every plan uses exactly the same method and numbers; plans differ only in
-# how many portfolios, how often they refresh and which views are shown.
-PLANS = {
-    "free": Plan("free", "Free", max_portfolios=1, max_holdings=10, daily=False,
-                 ranges=False, history=False, alerts=False),
-    "pro": Plan("pro", "Pro", max_portfolios=50, max_holdings=100, daily=True,
-                ranges=True, history=True, alerts=True),
-}
+# Fixed limits that keep the free site's load sensible. Everyone gets the same limits,
+# the same forecasts and the same formula, and every view is available to everyone.
+LIMITS = Limits(max_portfolios=5, max_holdings=50)
 ALERT_THRESHOLDS = (10, 20, 30, 50)   # % change in the estimated 1-week swing that triggers a notice
 ALERT_DEFAULT = 20
 ALERT_LOOKBACK_DAYS = 7               # compare with the estimate from up to a week earlier
-
-
-def plan(key: str) -> Plan:
-    return PLANS.get(key, PLANS["free"])

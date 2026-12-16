@@ -21,7 +21,7 @@
   </dl>
 </section>
 <p class="small">Forecasts logged after the close of {{ snap.as_of | datew }}; prices and correlations as of
-{{ snap.corr_as_of | datew }}. {{ 'Refreshed after every market day.' if plan.daily else 'Free plan: refreshed once a week.' }}
+{{ snap.corr_as_of | datew }}. Refreshed after every market day.
 These are statistical estimates of the size of moves, not predictions of direction and not investment advice.</p>
 
 <h2 class="section">What this means</h2>
@@ -32,7 +32,6 @@ These are statistical estimates of the size of moves, not predictions of directi
 {% for s in text.change %}<p>{{ s }}</p>{% endfor %}
 
 <h2 class="section">Estimated 90% ranges</h2>
-{% if plan.ranges %}
 {% set w, mo = snap.h['5'], snap.h['21'] %}
 {% set sc = [mo.hi, 0 - mo.lo] | max * 1.25 %}
 <div class="ranges">
@@ -41,9 +40,6 @@ These are statistical estimates of the size of moves, not predictions of directi
 </div>
 <p class="small">Both bars use the same scale, centred on no change, so the wider month range shows how much more room a month leaves.</p>
 {% for s in text.ranges %}<p>{{ s }}</p>{% endfor %}
-{% else %}
-<p class="locked">Range estimates are part of the Pro plan, which is not on sale yet.</p>
-{% endif %}
 
 <h2 class="section">How your holdings combine</h2>
 {% for s in text.diversification %}<p>{{ s }}</p>{% endfor %}
@@ -93,13 +89,12 @@ These are statistical estimates of the size of moves, not predictions of directi
   <button type="submit">{{ 'Add or update holding' if can_add else 'Update holding' }}</button>
 </form>
 <p class="small">Covered: S&amp;P 500 stocks and about 40 major ETFs. Type CASH for cash, in dollars. Entering a ticker
-that is already listed replaces its amount.{% if not can_add %} This portfolio is at the {{ plan.label }} plan's limit of
-{{ plan.max_holdings }} holdings.{% endif %} Holdings given in shares are valued at the latest closing price; holdings
+that is already listed replaces its amount.{% if not can_add %} This portfolio is at the limit of
+{{ limits.max_holdings }} holdings.{% endif %} Holdings given in shares are valued at the latest closing price; holdings
 given in dollars stay at the amount you typed until you change it.</p>
 
 {% if snap %}
 <h2 class="section">History</h2>
-{% if plan.history %}
   {% if spark %}
   <figure class="trend">
     <div class="frame">
@@ -126,12 +121,8 @@ given in dollars stay at the amount you typed until you change it.</p>
   </table></div>
   <p class="small">History starts when a portfolio is created and is saved each time it refreshes. Edits to
   holdings also move these figures.</p>
-{% else %}
-<p class="locked">History and CSV download are part of the Pro plan, which is not on sale yet.</p>
-{% endif %}
 
 <h2 class="section">Change notices</h2>
-{% if plan.alerts %}
   {% for x in alerts %}<p>{{ x.text }}</p>{% else %}<p>No notices so far.</p>{% endfor %}
   <form method="post" class="card form row">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="alerts">
@@ -144,9 +135,6 @@ given in dollars stay at the amount you typed until you change it.</p>
   </form>
   <p class="small">Notices appear here and on your portfolios page. They describe a change in the estimate, with
   the same rule for everyone. They are not predictions and not suggestions to act. Email delivery is not available yet.</p>
-{% else %}
-<p class="locked">Notices when the estimate changes are part of the Pro plan, which is not on sale yet.</p>
-{% endif %}
 {% endif %}
 
 <h2 class="section">Portfolio settings</h2>
