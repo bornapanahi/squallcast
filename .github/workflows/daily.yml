@@ -13,15 +13,16 @@ name: Daily forecast
 
 on:
   schedule:
-    # Times are New York time, so they follow daylight saving automatically.
-    # The first run leaves over two hours for late closing prices. The later
-    # two are retries: they do nothing if that evening's forecasts are logged.
-    - cron: "30 18 * * 1-5"
-      timezone: "America/New_York"
-    - cron: "45 19 * * 1-5"
-      timezone: "America/New_York"
-    - cron: "30 22 * * 1-5"
-      timezone: "America/New_York"
+    # GitHub runs schedules in UTC, so these times shift by an hour with New
+    # York daylight saving. The first run is at 6:30 PM (winter) or 7:30 PM
+    # (summer) New York time, over two hours after the close, leaving time for
+    # late closing prices. The rest are retries:
+    # a run does nothing if that evening's forecasts are already logged, so the
+    # extra runs are harmless, and one missed or delayed schedule is not a
+    # missed day. All of them are well before the next market open.
+    - cron: "30 23 * * 1-5"   # 6:30 PM EST / 7:30 PM EDT
+    - cron: "45 0 * * 2-6"    # 7:45 PM EST / 8:45 PM EDT (next day in UTC)
+    - cron: "30 3 * * 2-6"    # 10:30 PM EST / 11:30 PM EDT (next day in UTC)
   workflow_dispatch: {}
 
 permissions:
