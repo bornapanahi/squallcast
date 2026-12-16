@@ -60,10 +60,6 @@ class Ctx:
     ip: str
     now: object
 
-    @property
-    def plan(self) -> settings.Plan:
-        return settings.plan(self.user.plan if self.user else "free")
-
 
 def client_ip(request: Request) -> str:
     if settings.TRUST_PROXY:
@@ -78,7 +74,7 @@ def render(ctx: Ctx, template: str, title: str, status: int = 200, description: 
     page = Page(ctx.request.url.path, f"{title} | {config.SITE_NAME}", description or f"{title}.", template,
                 index=index)
     html = env().get_template(f"webapp/{template}").render(
-        page=page, user=ctx.user, plan=ctx.plan, csrf=ctx.csrf, message=MESSAGES.get(
+        page=page, user=ctx.user, limits=settings.LIMITS, csrf=ctx.csrf, message=MESSAGES.get(
             ctx.request.query_params.get("msg", "")), data_source=config.PRICE_SOURCE,
         updated=store.iso(ctx.now), **data)
     return HTMLResponse(html, status_code=status)
@@ -234,7 +230,7 @@ def logout(ctx: Ctx) -> Response:
 
 
 def account(ctx: Ctx, error: str = "", status: int = 200) -> Response:
-    return render(ctx, "account.html", "Your account", status, error=error, plans=settings.PLANS,
+    return render(ctx, "account.html", "Your account", status, error=error,
                   min_len=settings.PASSWORD_MIN)
 
 
@@ -290,10 +286,10 @@ def dashboard(ctx: Ctx, error: str = "", status: int = 200) -> Response:
         prev = service.previous_snapshot(ctx.con, p.id, snap["as_of"]) if snap else None
         cards.append(dict(p=p, snap=snap, n=len(service.get_holdings(ctx.con, p.id)),
                           change=explain.change_words(snap["h"]["5"]["sigma"], prev.sigma5) if snap and prev else None))
-    alerts = service.user_alerts(ctx.con, ctx.user.id, unread_only=True) if ctx.plan.alerts else []
+    alerts = service.user_alerts(ctx.con, ctx.user.id, unread_only=True)
     return render(ctx, "dashboard.html", "Your portfolios", status, cards=cards, error=error,
                   alerts=[dict(a=a, text=explain.alert_text(a)) for a in alerts],
-                  can_add=len(cards) < ctx.plan.max_portfolios, data_ready=bool(service.run_dates()) and
+                  can_add=len(cards) < settings.LIMITS.max_portfolios, data_ready=bool(service.run_dates()) and
                   riskmodel.load() is not None)
 
 
@@ -318,7 +314,6 @@ def portfolio(ctx: Ctx, error: str = "", status: int = 200) -> Response:
     p = _portfolio(ctx)
     if p is None:
         return not_found(ctx)
-    plan = ctx.plan
     rows = service.get_holdings(ctx.con, p.id)
     snap = service.ensure_snapshot(ctx.con, ctx.user, p, ctx.now)
     text, hist, spark = {}, [], None
@@ -327,19 +322,18 @@ def portfolio(ctx: Ctx, error: str = "", status: int = 200) -> Response:
         same = prev is not None and prev.holdings_hash == service.holdings_hash(rows)
         text = dict(headline=explain.headline(snap), change=explain.change(snap, prev, same),
                     diversification=explain.diversification(snap), concentration=explain.concentration(snap),
-                    coverage=explain.coverage(snap), ranges=explain.ranges(snap) if plan.ranges else [])
-        if plan.history:
-            hist = service.history(ctx.con, p.id)
-            spark = sparkline([math.expm1(h.sigma5) * 100 for h in hist])
+                    coverage=explain.coverage(snap), ranges=explain.ranges(snap))
+        hist = service.history(ctx.con, p.id)
+        spark = sparkline([math.expm1(h.sigma5) * 100 for h in hist])
     by_ticker = {h["ticker"]: h for h in snap["holdings"]} if snap else {}
     model = riskmodel.load()
     return render(ctx, "portfolio.html", p.name, status, p=p, rows=rows, snap=snap, text=text, error=error,
                   by_ticker=by_ticker, history=list(reversed(hist)), spark=spark,
-                  can_add=len(rows) < plan.max_holdings, thresholds=settings.ALERT_THRESHOLDS,
+                  can_add=len(rows) < settings.LIMITS.max_holdings, thresholds=settings.ALERT_THRESHOLDS,
                   model_as_of=model.as_of if model else None,
                   data_ready=bool(service.run_dates()) and model is not None,
                   alerts=[dict(a=a, text=explain.alert_text(a)) for a in service.user_alerts(ctx.con, ctx.user.id)
-                          if a.portfolio_id == p.id] if plan.alerts else [])
+                          if a.portfolio_id == p.id])
 
 
 def portfolio_action(ctx: Ctx) -> Response:
@@ -361,7 +355,7 @@ def portfolio_action(ctx: Ctx) -> Response:
             ctx.con.execute(sa.update(store.portfolios).where(store.portfolios.c.id == p.id)
                             .values(name=service.clean_name(f.get("name", ""))))
             return redirect(here, "saved")
-        if action == "alerts" and ctx.plan.alerts:
+        if action == "alerts":
             threshold = int(f.get("threshold", "0"))
             if threshold not in settings.ALERT_THRESHOLDS:
                 raise UserError("Choose one of the listed thresholds.")
@@ -380,7 +374,7 @@ def portfolio_action(ctx: Ctx) -> Response:
 
 def history_csv(ctx: Ctx) -> Response:
     p = _portfolio(ctx)
-    if p is None or not ctx.plan.history:
+    if p is None:
         return not_found(ctx)
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -422,7 +416,7 @@ def method(ctx: Ctx) -> Response:
                   description="How we combine volatility forecasts for single stocks and funds into one portfolio "
                               "figure, why correlation matters, how it was tested and where it can go wrong.",
                   index=True, check=check, levels=risk.LEVELS, window=riskmodel.WINDOW,
-                  shrink=riskmodel.SHRINK, plans=settings.PLANS,
+                  shrink=riskmodel.SHRINK,
                   labels={"5": "Next week (5 trading days)", "21": "Next month (21 trading days)"}, app_key=f"corr_shrink_{riskmodel.SHRINK:.1f}")
 
 

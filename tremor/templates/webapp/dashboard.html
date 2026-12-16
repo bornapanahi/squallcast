@@ -46,10 +46,10 @@
   <button type="submit">Create portfolio</button>
 </form>
 {% else %}
-<p class="small">The {{ plan.label }} plan includes {{ plan.max_portfolios }} portfolio{{ '' if plan.max_portfolios == 1 else 's' }}.</p>
+<p class="small">You can have up to {{ limits.max_portfolios }} portfolios.</p>
 {% endif %}
 
-<p class="small">{{ 'Figures refresh after every market day.' if plan.daily else 'On the Free plan, figures refresh once a week, using the last forecasts of the most recent completed week.' }}
+<p class="small">Figures refresh after every market day.
 Risk scores are statistical estimates on a fixed scale that is the same for everyone.
 <a href="/methodology/portfolio-risk/">How they are calculated, and their limits</a>.</p>
 {% endblock %}
