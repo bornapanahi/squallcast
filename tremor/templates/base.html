@@ -6,6 +6,9 @@
 <title>{{ page.title }}</title>
 <meta name="description" content="{{ page.description }}">
 <link rel="canonical" href="{{ page.url }}">
+{% for tag in verification_tags() %}
+<meta name="{{ tag.name }}" content="{{ tag.content }}">
+{% endfor %}
 {% if not page.index %}<meta name="robots" content="noindex, follow">
 {% endif %}
 <meta property="og:type" content="website">

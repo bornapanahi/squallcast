@@ -40,6 +40,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TREMOR_SITE_URL: ${{ vars.TREMOR_SITE_URL || 'https://example.com' }}
       TREMOR_SITE_NAME: ${{ vars.TREMOR_SITE_NAME || 'Squallcast' }}
+      # Search engine ownership tags written into every page (optional; docs/search-console.md).
+      TREMOR_GOOGLE_SITE_VERIFICATION: ${{ vars.TREMOR_GOOGLE_SITE_VERIFICATION }}
+      TREMOR_BING_SITE_VERIFICATION: ${{ vars.TREMOR_BING_SITE_VERIFICATION }}
       # Live server (docs/hosting.md). Until these secrets exist, sending and account backups are skipped.
       TREMOR_PUBLISH_TOKEN: ${{ secrets.TREMOR_PUBLISH_TOKEN }}
       TREMOR_BACKUP_PASSPHRASE: ${{ secrets.TREMOR_BACKUP_PASSPHRASE }}
