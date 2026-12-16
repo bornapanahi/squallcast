@@ -24,16 +24,17 @@ from starlette.routing import Route
 
 from .. import config
 from ..site import Page, make_env
-from . import explain, risk, riskmodel, security, service, settings, store
+from . import explain, importer, risk, riskmodel, security, service, settings, store
 from .service import UserError
 
 _env = None
 
 MESSAGES = {
-    "created": "Portfolio created. Add your holdings below.",
+    "created": "Portfolio created. Add your holdings below, one at a time or by importing a list.",
     "saved": "Saved.",
     "removed": "Holding removed.",
     "deleted": "Portfolio deleted.",
+    "imported": "Import saved. Your holdings are listed below.",
     "password": "Password changed. Other devices have been signed out.",
     "signed-out": "You are signed out.",
     "account-deleted": "Your account and all its data have been deleted.",
@@ -117,14 +118,42 @@ def _run(fn, request: Request, form: dict, login: bool) -> Response:
         return resp
 
 
-def view(fn, login: bool = True):
+def view(fn, login: bool = True, upload: bool = False):
+    """upload=True is only for the import page: it accepts one file and longer text,
+    both capped at importer.MAX_BYTES. Every other form keeps the small limits."""
     async def endpoint(request: Request) -> Response:
         form = {}
         if request.method == "POST":
-            data = await request.form(max_files=0, max_fields=20)
-            form = {k: str(v)[:2000] for k, v in data.items()}
+            if upload:
+                form = await _read_upload_form(request)
+            else:
+                data = await request.form(max_files=0, max_fields=20)
+                form = {k: str(v)[:2000] for k, v in data.items()}
         return await run_in_threadpool(_run, fn, request, form, login)
     return endpoint
+
+
+async def _read_upload_form(request: Request) -> dict:
+    """The file's text goes into form['file_text'] (or a message into form['file_error']).
+    The file itself is never saved to disk by us or kept after the request."""
+    cap = importer.MAX_BYTES
+    if int(request.headers.get("content-length") or 0) > cap + 64 * 1024:
+        return {"file_error": f"That is too large. The limit is {cap // 1024} KB."}
+    form: dict = {}
+    async with request.form(max_files=1, max_fields=20, max_part_size=cap + 1) as data:
+        for k, v in data.items():
+            if isinstance(v, str):
+                form[k] = v[:cap + 1]
+            elif k == "file" and v.filename:
+                raw = await v.read(cap + 1)
+                if len(raw) > cap:
+                    form["file_error"] = f"That file is too large. The limit is {cap // 1024} KB."
+                else:
+                    try:
+                        form["file_text"] = importer.decode_upload(raw)
+                    except UserError as e:
+                        form["file_error"] = str(e)
+    return form
 
 
 def not_found(ctx: Ctx) -> HTMLResponse:
@@ -372,6 +401,37 @@ def portfolio_action(ctx: Ctx) -> Response:
     return portfolio(ctx, "That request was not understood.", 400)
 
 
+def import_page(ctx: Ctx, error: str = "", status: int = 200, preview: dict | None = None) -> Response:
+    """Import holdings from a brokerage export (CSV) or a pasted list. Two steps:
+    'preview' reads the input and shows what would be saved; 'confirm' saves it."""
+    p = _portfolio(ctx)
+    if p is None:
+        return not_found(ctx)
+    f = ctx.form
+    data = dict(p=p, n_now=len(service.get_holdings(ctx.con, p.id)), max_kb=importer.MAX_BYTES // 1024,
+                text=f.get("text", "") if not f.get("file_text") else "", plain_unit=f.get("plain_unit", "shares"),
+                mode=f.get("mode", "add"), weight_total=f.get("weight_total", ""), preview=preview)
+    title = f"Import holdings into {p.name}"
+    if ctx.request.method != "POST" or error:
+        return render(ctx, "import.html", title, status, error=error, **data)
+    if not _writes_ok(ctx):
+        return render(ctx, "import.html", title, 429, error="Too many changes in the last hour. Please try again later.",
+                      **data)
+    try:
+        if f.get("step") == "confirm":
+            importer.apply(ctx.con, ctx.user, p, f.get("rows", ""), f.get("mode", ""))
+            return redirect(f"/app/portfolios/{p.id}/", "imported")
+        if f.get("file_error"):
+            raise UserError(f["file_error"])
+        source = f.get("file_text") or f.get("text", "")
+        total = service.parse_amount(f["weight_total"]) if f.get("weight_total", "").strip() else None
+        parsed = importer.parse(source, f.get("plain_unit", "shares"), total)
+        data["preview"] = importer.plan(ctx.con, p, parsed, f.get("mode", "add"))
+    except UserError as e:
+        return render(ctx, "import.html", title, 400, error=str(e), **data)
+    return render(ctx, "import.html", title, **data)
+
+
 def history_csv(ctx: Ctx) -> Response:
     p = _portfolio(ctx)
     if p is None:
@@ -435,6 +495,8 @@ def routes() -> list[Route]:
         Route("/app/portfolios/", view(create_portfolio), methods=["POST"]),
         Route("/app/portfolios/{pid:int}/", view(portfolio), methods=["GET"]),
         Route("/app/portfolios/{pid:int}/", view(portfolio_action), methods=["POST"]),
+        Route("/app/portfolios/{pid:int}/import/", view(import_page), methods=["GET"]),
+        Route("/app/portfolios/{pid:int}/import/", view(import_page, upload=True), methods=["POST"]),
         Route("/app/portfolios/{pid:int}/history.csv", view(history_csv), methods=["GET"]),
         Route("/app/alerts/{aid:int}/read/", view(read_alert), methods=["POST"]),
     ]

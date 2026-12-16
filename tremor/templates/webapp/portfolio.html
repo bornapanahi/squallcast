@@ -88,6 +88,7 @@ These are statistical estimates of the size of moves, not predictions of directi
     <select id="unit" name="unit"><option value="shares">shares</option><option value="usd">US dollars</option></select></div>
   <button type="submit">{{ 'Add or update holding' if can_add else 'Update holding' }}</button>
 </form>
+<p><a href="/app/portfolios/{{ p.id }}/import/">Import many holdings at once</a> from a broker's CSV file or a pasted list.</p>
 <p class="small">Covered: S&amp;P 500 stocks and about 40 major ETFs. Type CASH for cash, in dollars. Entering a ticker
 that is already listed replaces its amount.{% if not can_add %} This portfolio is at the limit of
 {{ limits.max_holdings }} holdings.{% endif %} Holdings given in shares are valued at the latest closing price; holdings
