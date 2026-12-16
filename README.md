@@ -68,7 +68,8 @@ python -m http.server -d site_build    # preview at http://localhost:8000/scorec
 ```
 
 It runs automatically every weekday evening in GitHub Actions (`.github/workflows/daily.yml`):
-at 6:30 PM New York time, with retries at 7:45 PM and 10:30 PM that do nothing if the evening's
+at 6:30 PM New York time (7:30 PM in summer; schedules run in UTC), with retries at 7:45 PM and
+10:30 PM that do nothing if the evening's
 forecasts are already logged. It can also be started by hand from the Actions tab ("Run workflow").
 GitHub emails the repository owner when a run fails. Missed days are never filled in later.
 
