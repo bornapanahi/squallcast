@@ -26,7 +26,7 @@ from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from .. import config, publish, web
+from .. import config, publish, seo, web
 from . import settings, views
 
 STATIC = Path(__file__).resolve().parent.parent / "static"
@@ -124,8 +124,20 @@ async def lifespan(app):
     yield
 
 
+def google_file_route() -> list[Route]:
+    """Google Search Console's HTML-file ownership check: answers /google<code>.html
+    with the one line Google expects, when TREMOR_GOOGLE_VERIFICATION_FILE is set."""
+    name = seo.clean_google_file(config.GOOGLE_VERIFICATION_FILE)
+    if not name:
+        return []
+
+    async def answer(request: Request) -> Response:
+        return Response(f"google-site-verification: {name}", media_type="text/html")
+    return [Route(f"/{name}", answer, methods=["GET", "HEAD"])]
+
+
 def create_app() -> Starlette:
-    routes = [
+    routes = google_file_route() + [
         Route("/healthz", healthz),
         Route("/internal/publish", publish_bundle, methods=["POST"]),
         Route("/internal/backup", account_backup, methods=["GET"]),

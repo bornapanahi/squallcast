@@ -50,6 +50,11 @@ jobs:
           github-token: ${{ github.token }}
           path: .
 
+      - name: Check the pages were built for this site's address
+        # Pages built before TREMOR_SITE_URL was set point search engines at the wrong
+        # address. If so, this stops and says to run the Daily forecast workflow instead.
+        run: python -m tremor.seo built-url site_build
+
       - name: Send it to the live site
         run: |
           python -m tremor.publish bundle "$RUNNER_TEMP/bundle.tar.gz"

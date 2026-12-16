@@ -80,6 +80,9 @@ Follow `go-live-checklist-windows.md`, which has step-by-step Windows commands. 
 | Secret `TREMOR_BACKUP_PASSPHRASE` | a long random passphrase. **If you lose it, the backups can't be opened** |
 | Variable `TREMOR_SITE_URL` | the same address as on Render |
 
+After go-live, set up Google Search Console and Bing: `search-console.md` (optional settings
+`TREMOR_GOOGLE_VERIFICATION_FILE` on Render, or `TREMOR_GOOGLE_SITE_VERIFICATION` on GitHub).
+
 ## Limits of the free setup
 
 - **No email until a domain is bought.** Resend only sends from a domain you own, so waitlist

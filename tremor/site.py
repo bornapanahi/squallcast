@@ -9,6 +9,7 @@ canonical link. Raw data is published as CSV so anyone can check our numbers.
 """
 from __future__ import annotations
 
+import logging
 import math
 import shutil
 import sqlite3
@@ -18,11 +19,14 @@ from pathlib import Path
 import pandas as pd
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import config, ledger, live, recap, scorecard, tickerpages, waitlist
+from . import config, ledger, live, recap, scorecard, seo, tickerpages, waitlist
 
 HERE = Path(__file__).resolve().parent
 TEMPLATES = HERE / "templates"
 STATIC = HERE / "static"
+log = logging.getLogger("tremor.site")
+# Public pages the server draws itself (tremor/webapp/views.py) that belong in the sitemap.
+SERVER_PAGES = ["/market/", "/methodology/portfolio-risk/"]
 PRIVACY_UPDATED = "2026-12-15"     # change this whenever privacy.html changes
 
 
@@ -70,7 +74,8 @@ def make_env() -> Environment:
                        horizon_labels=scorecard.HORIZON_LABELS, horizon_short=scorecard.HORIZON_SHORT,
                        founder_name=config.FOUNDER_NAME, contact_email=config.CONTACT_EMAIL,
                        consent_text=waitlist.consent_text(), pending_days=waitlist.PENDING_DAYS,
-                       privacy_updated=PRIVACY_UPDATED, crumbs_items=crumbs_items)
+                       privacy_updated=PRIVACY_UPDATED, crumbs_items=crumbs_items,
+                       verification_tags=seo.verification_tags)
     return env
 
 
@@ -240,8 +245,12 @@ def build(out: Path | None = None, ledger_path: Path | None = None, now: datetim
     runs.to_csv(data / "runs.csv", index=False)
     recap.write_feed(out, env, recaps, now)
     (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\nSitemap: {config.SITE_URL}/sitemap.xml\n")
+    listed = [p for p in pages if p.index] + [Page(path, "", "", "") for path in SERVER_PAGES]
     (out / "sitemap.xml").write_text(env.get_template("sitemap.xml").render(
-        pages=[p for p in pages if p.index], lastmod=now.strftime("%Y-%m-%d")))
+        pages=listed, lastmod=now.strftime("%Y-%m-%d")))
+    if seo.is_placeholder():
+        log.warning("TREMOR_SITE_URL is not set: links in these pages point at %s, so search engines "
+                    "can't use them. Set it before the site goes live.", config.SITE_URL)
     return out
 
 

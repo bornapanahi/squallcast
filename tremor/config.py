@@ -39,6 +39,13 @@ PRICE_SOURCE = _os.environ.get("TREMOR_PRICE_SOURCE", "yahoo")
 SITE_NAME = _os.environ.get("TREMOR_SITE_NAME", "Squallcast")
 SITE_URL = _os.environ.get("TREMOR_SITE_URL", "https://example.com").rstrip("/")
 
+# Search engine ownership checks (tremor/seo.py, docs/search-console.md). Empty = not shown.
+# The meta tags are written into the built pages, so set these where the pages are built
+# (GitHub Actions variables). The HTML file is answered by the server, so set it on Render.
+GOOGLE_SITE_VERIFICATION = _os.environ.get("TREMOR_GOOGLE_SITE_VERIFICATION", "")
+BING_SITE_VERIFICATION = _os.environ.get("TREMOR_BING_SITE_VERIFICATION", "")
+GOOGLE_VERIFICATION_FILE = _os.environ.get("TREMOR_GOOGLE_VERIFICATION_FILE", "")
+
 MARKET_TZ = "America/New_York"
 
 # ------------------------------------------------ landing page and waitlist
