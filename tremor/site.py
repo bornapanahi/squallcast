@@ -135,8 +135,7 @@ def day_rows(df: pd.DataFrame, as_of: str, names: dict) -> list[dict]:
         row = out.setdefault(r.ticker, {"ticker": r.ticker, "name": names.get(r.ticker, "")})
         lo, hi = scorecard.pct_range(r.sigma, r.mult90)
         cell = dict(lo=lo, hi=hi, status=r.status)
-        if r.status == "scored":
-            cell["actual"] = (math.exp(r.realized_ret) - 1) * 100
+        if r.status == "scored":                 # hit or miss only: the realised move itself stays private
             cell["inside"] = bool(r.inside90)
         row[int(r.horizon)] = cell
     return [out[k] for k in sorted(out)]

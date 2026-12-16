@@ -300,3 +300,11 @@ def test_daily_job_end_to_end(env, synth, monkeypatch):
     assert {"sigma", "mult90", "created_at", "inside90", "status"} <= set(csv.columns)
     assert "Too early to judge" in pages["/scorecard/"]
     assert site.build(root) == root                                     # rebuild is repeatable
+
+
+def test_daily_log_shows_hit_or_miss_but_not_the_realised_move():
+    df = pd.DataFrame([dict(as_of="2026-12-14", ticker="AAA", horizon=5, model=live.HEADLINE, sigma=0.03,
+                            mult90=1.6, status="scored", realized_ret=0.0123, inside90=1)])
+    from tremor import site
+    (row,) = site.day_rows(df, "2026-12-14", {"AAA": "Alpha"})
+    assert row[5]["inside"] is True and "actual" not in row[5]
