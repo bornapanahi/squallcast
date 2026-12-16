@@ -125,8 +125,19 @@ def test_plain_list():
                                                                                "BBB": (50.0, "usd")}
 
 
+def test_amount_first_list_with_account_headings():
+    text = ("Taxable account\n12 AAA\n7 BBB\nRetirement account\n3 aaa\n$1,500 ccc\n10 shares of DDD\n"
+            "40% EEE\n")
+    p = importer.parse(text)
+    got = by_ticker(p)
+    assert got["AAA"] == (15.0, "shares")                                    # added up across accounts
+    assert got["BBB"] == (7.0, "shares") and got["CCC"] == (1500.0, "usd") and got["DDD"] == (10.0, "shares")
+    assert [x.line for x in p.problems if x.skipped] == [1, 4]               # account names are headings
+    assert len(messages(p)) == 1 and "only has a percentage" in messages(p)[0]   # EEE 40% mixed with shares
+
+
 def test_plain_list_problems_are_reported_by_line():
-    p = importer.parse("AAA 10 20\nBBB\nCCC lots\nDDD -5\nEEE 0\nFFF 10%\nGGG 5\n")
+    p = importer.parse("AAA 10 20\nBBB\nCCC 1.2.3\nDDD -5\nEEE 0\nFFF 10%\nGGG 5\n")
     errs = {x.line: x.message for x in p.problems}
     assert "More than one number" in errs[1]
     assert "No amount" in errs[2]
