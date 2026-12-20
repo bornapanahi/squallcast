@@ -3,8 +3,11 @@
 # State between runs:
 # - Forecast ledger (cannot be rebuilt): restored from, and backed up to, the
 #   private "ledger-backups" release of this repository (see tremor/backup.py).
-# - Price database (can be rebuilt): kept in the Actions cache; if the cache is
-#   gone, the full history is downloaded again (about 5 minutes).
+# - Price database: kept in the Actions cache, and backed up about once a week to
+#   the private "price-backups" release (see tremor/price_backup.py). If the cache
+#   is gone, the newest backup is restored. Only if there is no backup at all is
+#   the full history downloaded again, because the free feed no longer has
+#   companies that have left the market.
 #
 # GitHub emails the repository owner when a scheduled run fails. A missed day is
 # never filled in later: the scorecard shows it as missing, and a run written
@@ -68,8 +71,9 @@ jobs:
           key: prices-${{ github.run_id }}
           restore-keys: prices-
 
-      - name: Download full price history (only if the cache was empty)
+      - name: Restore prices from the newest backup (only if the cache was empty)
         run: |
+          if [ ! -f data/tremor.sqlite ]; then python -m tremor.price_backup restore; fi
           if [ ! -f data/tremor.sqlite ]; then python -m tremor.ingest; fi
 
       - name: Run the daily job
@@ -79,6 +83,12 @@ jobs:
         # Runs even if the job failed partway, so a run that was written is never lost.
         if: always() && steps.restore.outcome == 'success'
         run: python -m tremor.backup upload
+
+      - name: Back up the price database (about once a week)
+        # Refuses (and fails the run, so GitHub emails you) if this database has fewer
+        # companies or rows than the last backup.
+        if: success()
+        run: python -m tremor.price_backup upload
 
       - name: Save the price database
         if: success()

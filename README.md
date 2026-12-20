@@ -41,6 +41,7 @@ python -m tremor.ingest --days 10   # daily top-up
 | `tremor/site.py`, `tremor/templates/` | Builds the public scorecard pages (static HTML) |
 | `tremor/daily.py` | The daily job: top up prices, score, forecast, rebuild the site |
 | `tremor/backup.py` | Restores and backs up the ledger (GitHub release assets) |
+| `tremor/price_backup.py` | Restores and backs up the price database, so delisted companies are kept |
 | `tests/test_live_scorecard.py` | Ledger, scoring, live-equals-backtest and site tests |
 | `tremor/waitlist.py` | Email waitlist: double opt-in, consent record, one-click unsubscribe |
 | `tremor/mailer.py` | Sends email over SMTP (or saves it to `data/outbox/` when SMTP isn't set) |
@@ -111,6 +112,13 @@ the hash chain and that the new ledger still contains every earlier run, so a br
 replace a good backup. Each Actions run also keeps its own copy for 90 days. The ledger holds no
 secrets (its forecasts are published on the scorecard as CSV; realised outcomes are not), so the
 backups are not encrypted.
+
+**The price database is backed up too.** The free price feed drops a company's history soon after
+it leaves the market, so a fresh download is not the same as the database we have. About once a week
+the job uploads a compressed copy to the private `price-backups` release (`tremor/price_backup.py`),
+keeping the newest four. If the Actions cache is lost, the newest copy is restored instead of
+re-downloading. An upload is refused if any company or any day of prices would be lost compared with
+the last copy.
 
 **Pages** (clean URLs, a title, description and canonical link each, plus sitemap.xml and robots.txt):
 `/scorecard/`, `/scorecard/methodology/`, `/scorecard/backtest/`, `/scorecard/log/` and one page per
