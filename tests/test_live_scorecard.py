@@ -233,6 +233,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "LEDGER_PATH", tmp_path / "ledger.sqlite")
     monkeypatch.setattr(config, "SITE_DIR", tmp_path / "site")
     monkeypatch.setattr(config, "SITE_URL", "https://tremor.test")
+    # The daily job also rebuilds the web app's correlation model. Keep it in the test
+    # folder so running the tests never overwrites a real data/riskmodel.npz.
+    monkeypatch.setenv("TREMOR_RISK_MODEL", str(tmp_path / "riskmodel.npz"))
     return tmp_path
 
 
@@ -256,6 +259,7 @@ def test_daily_job_end_to_end(env, synth, monkeypatch):
     load_prices(long, d0.strftime("%Y-%m-%d"))
     s = daily.run(skip_ingest=True, processes=1, ml_kwargs=ML, now=utc(d0.year, d0.month, d0.day, 23))
     assert s["run"]["on_time"] and s["chain"][0]
+    assert (env / "riskmodel.npz").exists()            # written inside the test folder, not data/
     # running again the same evening logs nothing new
     again = daily.run(skip_ingest=True, processes=1, ml_kwargs=ML, now=utc(d0.year, d0.month, d0.day, 23, 30))
     assert "already logged" in again["run"]
@@ -291,5 +295,16 @@ def test_daily_job_end_to_end(env, synth, monkeypatch):
     assert "https://tremor.test/scorecard/methodology/" in sm and "/log/20" not in sm
     csv = pd.read_csv(root / "scorecard" / "data" / "forecasts.csv")
     assert len(csv) == len(ledger.read_forecasts(sqlite3.connect(config.LEDGER_PATH), on_time_only=False))
+    # realised outcomes are close to raw price data: they stay in the private ledger, not the public CSV
+    assert not {"realized_ret", "realized_var", "qlike"} & set(csv.columns)
+    assert {"sigma", "mult90", "created_at", "inside90", "status"} <= set(csv.columns)
     assert "Too early to judge" in pages["/scorecard/"]
     assert site.build(root) == root                                     # rebuild is repeatable
+
+
+def test_daily_log_shows_hit_or_miss_but_not_the_realised_move():
+    df = pd.DataFrame([dict(as_of="2026-12-14", ticker="AAA", horizon=5, model=live.HEADLINE, sigma=0.03,
+                            mult90=1.6, status="scored", realized_ret=0.0123, inside90=1)])
+    from tremor import site
+    (row,) = site.day_rows(df, "2026-12-14", {"AAA": "Alpha"})
+    assert row[5]["inside"] is True and "actual" not in row[5]

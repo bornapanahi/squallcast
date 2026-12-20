@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% from "_crumbs.html" import crumbs_ld, crumbs_nav %}
+{% from "_viz.html" import gauge, range_bar, level_chip, history, peer_strip, calibration, sg %}
+{% block head %}
+{{ crumbs_ld(crumbs) }}
+{% endblock %}
+{% block content %}
+{% set s = t.snap %}
+{% set c = t.ctx %}
+{{ crumbs_nav(crumbs) }}
+<h1>{% if t.name %}{{ t.name }} ({{ t.ticker }}){% else %}{{ t.ticker }}{% endif %} risk forecast</h1>
+<p class="lede">{{ c.lede }}</p>
+<p class="small">{% if t.kind == 'etf' %}Exchange-traded fund{% else %}S&amp;P 500 stock{% endif %} ·
+  {{ c.group_label }} · Forecast logged after the close on <time datetime="{{ s.as_of }}">{{ s.as_of | date }}</time> ·
+  Tracked since {{ t.first_run | date }}</p>
+
+<section class="risk-panel" aria-labelledby="score-title">
+  <div>
+    <h2 class="who" id="score-title">{{ t.ticker }} risk score, next week</h2>
+    <p class="score-line"><span class="score-num">{{ s.score }}</span><span class="score-of">out of 100</span>{{ level_chip(s.level) }}</p>
+    {{ gauge(s.score, s.level) }}
+  </div>
+  {% set scale = [s.r21[1], 0 - s.r21[0]] | max * 1.15 %}
+  <dl>
+    <div><dt>90% range, next week</dt><dd>{{ range_bar(s.r5[0], s.r5[1], scale) }}</dd></div>
+    <div><dt>90% range, next month</dt><dd>{{ range_bar(s.r21[0], s.r21[1], scale) }}</dd></div>
+  </dl>
+</section>
+<p class="small panel-note">Both bars share one scale, centred on no change. The range is where the price change is
+estimated to land 9 times in 10. It says nothing about which way the price will go.</p>
+
+<h2 class="section">Is the risk changing?</h2>
+<p>{{ c.trend_text }}</p>
+
+<h2 class="section">In plain English</h2>
+{% for p in c.text %}<p>{{ p }}</p>
+{% endfor %}
+
+<h2 class="section">Compared with its peers</h2>
+{% if c.peer_sentence %}<p>{{ c.peer_sentence }}</p>{% endif %}
+{% if c.peer_scores %}
+<figure class="peer-fig">
+  {{ peer_strip(c.peer_scores, s.score, t.ticker) }}
+  <figcaption>Each dot is one of the {{ c.peer_scores | length }} peers on the 0 to 100 risk scale; the ring is {{ t.ticker }}.</figcaption>
+</figure>
+{% endif %}
+{% set ns = namespace(m=0) %}
+{% for r in c.near %}{% set ns.m = [ns.m, r.snap.r5[1], 0 - r.snap.r5[0]] | max %}{% endfor %}
+<div class="table-wrap"><table class="peers-table">
+  <caption>{{ t.ticker }} and the peers closest to it in expected one-week swing</caption>
+  <thead><tr><th scope="col">Ticker</th><th scope="col">Risk level</th><th scope="col">90% range, next week</th><th scope="col">Yearly rate</th></tr></thead>
+  <tbody>
+  {% for r in c.near %}
+  <tr{% if r.me %} class="headline"{% endif %}>
+    <th scope="row">{% if r.path and not r.me %}<a href="{{ r.path }}">{{ r.ticker }}</a>{% else %}{{ r.ticker }}{% endif %}{% if r.name %} <span class="tname">{{ r.name }}</span>{% endif %}</th>
+    <td><span class="score-cell"><b>{{ r.snap.score }}</b>{{ level_chip(r.snap.level) }}</span></td>
+    <td><div class="range-cell">{{ range_bar(r.snap.r5[0], r.snap.r5[1], ns.m, compact=True) }}<span>{{ sg(r.snap.r5[0]) }} to {{ sg(r.snap.r5[1]) }}</span></div></td>
+    <td class="num">{{ (r.snap.vol * 100) | round | int }}%</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+{% if c.moves_with %}
+<h3>What it has moved with</h3>
+<p>Over the past year, the daily moves of {{ t.ticker }} lined up most closely with these tickers
+(1 means always together, 0 means unrelated):</p>
+<ul class="inline-list">
+{% for m in c.moves_with %}
+  <li>{% if m.path %}<a href="{{ m.path }}">{{ m.ticker }}</a>{% else %}{{ m.ticker }}{% endif %} {{ '%.2f' | format(m.corr) }}</li>
+{% endfor %}
+</ul>
+<p class="small">Correlations from one year of daily returns, adjusted slightly towards the market-wide average, as in
+our portfolio risk estimate. They tend to rise in a market panic.</p>
+{% endif %}
+
+<h2 class="section">Past forecasts against what happened</h2>
+{% if c.chart %}
+{% set ch = c.chart %}
+<figure class="hist-fig">
+  {{ history(ch, t.ticker) }}
+  <figcaption>
+    <span class="key"><span class="k-band"></span>90% range for the next week, as logged that day</span>
+    <span class="key"><span class="k-hit"></span>real move, inside the range</span>
+    <span class="key"><span class="k-miss"></span>real move, outside the range</span>
+  </figcaption>
+</figure>
+<p>{{ ch.n }} one-week forecasts are shown, from {{ ch.first | date }} to {{ ch.last | date }}.
+{% if ch.n_scored %}{{ ch.n_scored }} have finished: the real move landed inside the range {{ ch.n_inside }} time{{ '' if ch.n_inside == 1 else 's' }}{% if ch.n_pending %}; the last {{ ch.n_pending }} are still waiting for their week to end{% endif %}.
+{% else %}None has finished yet; each one is scored 5 trading days after it is made.{% endif %}</p>
+{% else %}
+<p>Only one daily forecast has been logged for {{ t.ticker }} so far, so there is nothing to chart yet. From the
+second trading day this section shows each day's one-week range, and from the sixth, the real move that followed.</p>
+{% endif %}
+
+{% for hs in c.horizons %}
+<h3>{{ hs.label }}</h3>
+{% if hs.models %}
+{% set head = hs.models | selectattr('model', 'equalto', headline) | first %}
+<div class="table-wrap"><table>
+  <caption>{{ t.ticker }} only, scored on the same {{ hs.n_forecasts | int }} forecasts for every model</caption>
+  <thead><tr><th scope="col">Model</th><th scope="col">Inside 90% range</th><th scope="col">Forecast error vs GARCH</th></tr></thead>
+  <tbody>
+  {% for m in hs.models if m.model in ('blend', 'garch', 'naive') %}
+  <tr{% if m.model == headline %} class="headline"{% endif %}><th scope="row">{{ m.label }}</th>
+    <td>{{ m.coverage | pct }} <span class="small">({{ m.n }} forecasts)</span></td>
+    <td>{% if m.model == 'garch' %}benchmark{% else %}{{ m.vs_garch_pct | pct(1, True) }}{% endif %}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
+<ul class="verdict">
+{# the first three sentences: too early or not, the hit rate, and the headline against GARCH #}
+{% for v in hs.verdict[:3] %}<li>{{ v }}</li>
+{% endfor %}
+</ul>
+{% endfor %}
+<p class="small">One ticker's record is noisy: a single shock can decide a whole month. The
+<a href="/scorecard/">full scorecard</a> pools every ticker and is the better guide to how well the method works.</p>
+
+<h2 class="section">What the risk levels mean</h2>
+<div class="table-wrap"><table class="levels">
+  <caption>The six levels, by the yearly volatility the one-week forecast implies. The same scale is used for every stock, fund and portfolio.</caption>
+  <thead><tr><th scope="col">Level</th><th scope="col">Yearly rate</th><th scope="col">What it is typical of</th></tr></thead>
+  <tbody>
+  {% for l in levels %}
+  <tr{% if l.label == s.level %} class="headline"{% endif %}><th scope="row">{{ level_chip(l.label) }}{% if l.label == s.level %} <span class="small now">{{ t.ticker }} now</span>{% endif %}</th>
+    <td>{% if l.hi is none %}{{ l.lo | round | int }}% or more{% elif l.lo == 0 %}under {{ l.hi | round | int }}%{% else %}{{ l.lo | round | int }}% to {{ l.hi | round | int }}%{% endif %}</td>
+    <td>{{ l.meaning }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<h2 class="section">Related pages</h2>
+<ul class="link-list">
+{% for r in c.related %}
+  <li>{% if r.path %}<a href="{{ r.path }}">{{ r.ticker }}</a>{% else %}{{ r.ticker }}{% endif %}{% if r.name %} <span class="tname">{{ r.name }}</span>{% endif %} {{ level_chip(r.snap.level) }}</li>
+{% endfor %}
+  <li><a href="{{ '/risk/' if t.kind == 'stock' else '/etf/' }}#{{ c.group_anchor }}">All {{ c.group_label }} {{ 'stocks' if t.kind == 'stock' else 'funds' }}</a></li>
+  <li><a href="/scorecard/">The public scorecard</a>: every forecast, scored</li>
+  <li><a href="/scorecard/methodology/">How the forecasts are made and checked</a></li>
+  <li><a href="/scorecard/log/{{ s.as_of }}/">All forecasts logged on {{ s.as_of | date }}</a></li>
+</ul>
+
+<aside class="note">
+  <p><strong>About these numbers.</strong> They are statistical estimates of how large {{ t.ticker }}'s price moves may
+  be, made the same way for every ticker and every visitor. They do not predict direction, are not advice, and are
+  not a reason to trade. Ranges are expected to be missed about one time in ten, and more often in a market shock.</p>
+  {% if not page.index %}<p class="small">This page is new: {{ t.ticker }} has {{ t.n_runs }} day{{ '' if t.n_runs == 1 else 's' }} of
+  logged forecasts. We ask search engines to wait until it has {{ index_min_days }}.</p>{% endif %}
+</aside>
+{% endblock %}

@@ -1,5 +1,6 @@
 {% extends "webapp/layout.html" %}
 {% block body %}
+{% from "_viz.html" import gauge, range_bar, level_chip %}
 <p class="small"><a href="/app/">← All portfolios</a></p>
 <h1>{{ p.name }}</h1>
 {% if not data_ready %}
@@ -7,16 +8,20 @@
 {% endif %}
 
 {% if snap %}
-<section class="stats">
-  <div class="stat"><span class="big">{{ snap.score }}<span class="unit"> / 100</span></span>
-    {% with value = snap.score %}{% include "webapp/_meter.html" %}{% endwith %}
-    <span>Risk score: {{ snap.level | lower }}</span></div>
-  <div class="stat"><span class="big">{{ snap.h['5'].sigma | swing }}</span><span>Estimated typical move, next week</span></div>
-  <div class="stat"><span class="big">{{ snap.h['21'].sigma | swing }}</span><span>Estimated typical move, next month</span></div>
-  <div class="stat"><span class="big">{{ snap.value | money }}</span><span>Value of covered holdings</span></div>
+<section class="risk-panel" aria-labelledby="p-score">
+  <div>
+    <h2 class="who" id="p-score">Risk score for this portfolio</h2>
+    <p class="score-line"><span class="score-num">{{ snap.score }}</span><span class="score-of">out of 100</span>{{ level_chip(snap.level) }}</p>
+    {{ gauge(snap.score, snap.level) }}
+  </div>
+  <dl>
+    <div><dt>Estimated typical move, next week</dt><dd>{{ snap.h['5'].sigma | swing }}</dd></div>
+    <div><dt>Estimated typical move, next month</dt><dd>{{ snap.h['21'].sigma | swing }}</dd></div>
+    <div><dt>Value of covered holdings</dt><dd>{{ snap.value | money }}</dd></div>
+  </dl>
 </section>
 <p class="small">Forecasts logged after the close of {{ snap.as_of | datew }}; prices and correlations as of
-{{ snap.corr_as_of | datew }}. {{ 'Refreshed after every market day.' if plan.daily else 'Free plan: refreshed once a week.' }}
+{{ snap.corr_as_of | datew }}. Refreshed after every market day.
 These are statistical estimates of the size of moves, not predictions of direction and not investment advice.</p>
 
 <h2 class="section">What this means</h2>
@@ -27,11 +32,14 @@ These are statistical estimates of the size of moves, not predictions of directi
 {% for s in text.change %}<p>{{ s }}</p>{% endfor %}
 
 <h2 class="section">Estimated 90% ranges</h2>
-{% if plan.ranges %}
+{% set w, mo = snap.h['5'], snap.h['21'] %}
+{% set sc = [mo.hi, 0 - mo.lo] | max * 1.25 %}
+<div class="ranges">
+  <div><h3>Next week</h3>{{ range_bar(w.lo, w.hi, sc, "90% range for next week: " ~ (w.lo | signed) ~ " to " ~ (w.hi | signed)) }}</div>
+  <div><h3>Next month</h3>{{ range_bar(mo.lo, mo.hi, sc, "90% range for next month: " ~ (mo.lo | signed) ~ " to " ~ (mo.hi | signed)) }}</div>
+</div>
+<p class="small">Both bars use the same scale, centred on no change, so the wider month range shows how much more room a month leaves.</p>
 {% for s in text.ranges %}<p>{{ s }}</p>{% endfor %}
-{% else %}
-<p class="locked">Range estimates are part of the Pro plan, which is not on sale yet.</p>
-{% endif %}
 
 <h2 class="section">How your holdings combine</h2>
 {% for s in text.diversification %}<p>{{ s }}</p>{% endfor %}
@@ -40,7 +48,7 @@ These are statistical estimates of the size of moves, not predictions of directi
 
 <h2 class="section">Holdings</h2>
 {% if rows %}
-<table class="holdings">
+<div class="table-wrap"><table class="holdings">
   <caption>"Share of risk" is how much of the portfolio's estimated one-week swing comes from each holding,
   after allowing for how the holdings move together. It can differ a lot from the share of value.
   A share below zero means the holding has tended to move against the rest of the portfolio over the past year.</caption>
@@ -65,7 +73,7 @@ These are statistical estimates of the size of moves, not predictions of directi
   </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% else %}
 <p>No holdings yet. Add the first one below.</p>
 {% endif %}
@@ -80,22 +88,28 @@ These are statistical estimates of the size of moves, not predictions of directi
     <select id="unit" name="unit"><option value="shares">shares</option><option value="usd">US dollars</option></select></div>
   <button type="submit">{{ 'Add or update holding' if can_add else 'Update holding' }}</button>
 </form>
+<p><a href="/app/portfolios/{{ p.id }}/import/">Import many holdings at once</a> from a broker's CSV file or a pasted list.</p>
 <p class="small">Covered: S&amp;P 500 stocks and about 40 major ETFs. Type CASH for cash, in dollars. Entering a ticker
-that is already listed replaces its amount.{% if not can_add %} This portfolio is at the {{ plan.label }} plan's limit of
-{{ plan.max_holdings }} holdings.{% endif %} Holdings given in shares are valued at the latest closing price; holdings
+that is already listed replaces its amount.{% if not can_add %} This portfolio is at the limit of
+{{ limits.max_holdings }} holdings.{% endif %} Holdings given in shares are valued at the latest closing price; holdings
 given in dollars stay at the amount you typed until you change it.</p>
 
 {% if snap %}
 <h2 class="section">History</h2>
-{% if plan.history %}
   {% if spark %}
-  <svg class="spark" viewBox="0 0 {{ spark.width }} {{ spark.height }}" role="img"
-       aria-label="Estimated typical one-week move over time, from {{ spark.lo | pct }} to {{ spark.hi | pct }}">
-    <polyline points="{{ spark.points }}"></polyline>
-    <circle cx="{{ spark.last[0] | round(1) }}" cy="{{ spark.last[1] | round(1) }}" r="3"></circle>
-  </svg>
+  <figure class="trend">
+    <div class="frame">
+      <div class="yl" aria-hidden="true"><span>{{ spark.hi | pct }}</span><span>{{ spark.lo | pct }}</span></div>
+      <svg class="spark" viewBox="0 0 {{ spark.width }} {{ spark.height }}" role="img"
+           aria-label="Estimated typical one-week move over time, from {{ spark.lo | pct }} to {{ spark.hi | pct }}">
+        <polyline points="{{ spark.points }}"></polyline>
+        <circle cx="{{ spark.last[0] | round(1) }}" cy="{{ spark.last[1] | round(1) }}" r="3"></circle>
+      </svg>
+    </div>
+    <figcaption>Estimated typical one-week move, each time this portfolio refreshed.</figcaption>
+  </figure>
   {% endif %}
-  <table>
+  <div class="table-wrap"><table>
     <caption>Saved estimates, newest first. <a href="/app/portfolios/{{ p.id }}/history.csv">Download as CSV</a></caption>
     <thead><tr><th scope="col">Forecast date</th><th scope="col">Score</th><th scope="col">Typical move, 1 week</th>
       <th scope="col">Typical move, 1 month</th><th scope="col">Value</th></tr></thead>
@@ -105,15 +119,11 @@ given in dollars stay at the amount you typed until you change it.</p>
       <td>{{ h.sigma21 | swing }}</td><td>{{ h.value | money }}</td></tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   <p class="small">History starts when a portfolio is created and is saved each time it refreshes. Edits to
   holdings also move these figures.</p>
-{% else %}
-<p class="locked">History and CSV download are part of the Pro plan, which is not on sale yet.</p>
-{% endif %}
 
 <h2 class="section">Change notices</h2>
-{% if plan.alerts %}
   {% for x in alerts %}<p>{{ x.text }}</p>{% else %}<p>No notices so far.</p>{% endfor %}
   <form method="post" class="card form row">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="alerts">
@@ -126,9 +136,6 @@ given in dollars stay at the amount you typed until you change it.</p>
   </form>
   <p class="small">Notices appear here and on your portfolios page. They describe a change in the estimate, with
   the same rule for everyone. They are not predictions and not suggestions to act. Email delivery is not available yet.</p>
-{% else %}
-<p class="locked">Notices when the estimate changes are part of the Pro plan, which is not on sale yet.</p>
-{% endif %}
 {% endif %}
 
 <h2 class="section">Portfolio settings</h2>

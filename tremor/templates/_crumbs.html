@@ -1,0 +1,15 @@
+{# Breadcrumb trail, shown on the page and described for search engines (schema.org BreadcrumbList). #}
+{% macro crumbs_ld(crumbs) -%}
+<script type="application/ld+json">
+{{ {"@context": "https://schema.org", "@type": "BreadcrumbList",
+    "itemListElement": crumbs_items(crumbs)} | tojson }}
+</script>
+{%- endmacro %}
+
+{% macro crumbs_nav(crumbs) -%}
+<nav class="crumbs" aria-label="Breadcrumb"><ol>
+{% for label, href in crumbs %}
+  <li>{% if loop.last %}<span aria-current="page">{{ label }}</span>{% else %}<a href="{{ href }}">{{ label }}</a>{% endif %}</li>
+{% endfor %}
+</ol></nav>
+{%- endmacro %}

@@ -3,8 +3,11 @@
 # State between runs:
 # - Forecast ledger (cannot be rebuilt): restored from, and backed up to, the
 #   private "ledger-backups" release of this repository (see tremor/backup.py).
-# - Price database (can be rebuilt): kept in the Actions cache; if the cache is
-#   gone, the full history is downloaded again (about 5 minutes).
+# - Price database: kept in the Actions cache, and backed up about once a week to
+#   the private "price-backups" release (see tremor/price_backup.py). If the cache
+#   is gone, the newest backup is restored. Only if there is no backup at all is
+#   the full history downloaded again, because the free feed no longer has
+#   companies that have left the market.
 #
 # GitHub emails the repository owner when a scheduled run fails. A missed day is
 # never filled in later: the scorecard shows it as missing, and a run written
@@ -13,15 +16,16 @@ name: Daily forecast
 
 on:
   schedule:
-    # Times are New York time, so they follow daylight saving automatically.
-    # The first run leaves over two hours for late closing prices. The later
-    # two are retries: they do nothing if that evening's forecasts are logged.
-    - cron: "30 18 * * 1-5"
-      timezone: "America/New_York"
-    - cron: "45 19 * * 1-5"
-      timezone: "America/New_York"
-    - cron: "30 22 * * 1-5"
-      timezone: "America/New_York"
+    # GitHub runs schedules in UTC, so these times shift by an hour with New
+    # York daylight saving. The first run is at 6:30 PM (winter) or 7:30 PM
+    # (summer) New York time, over two hours after the close, leaving time for
+    # late closing prices. The rest are retries:
+    # a run does nothing if that evening's forecasts are already logged, so the
+    # extra runs are harmless, and one missed or delayed schedule is not a
+    # missed day. All of them are well before the next market open.
+    - cron: "30 23 * * 1-5"   # 6:30 PM EST / 7:30 PM EDT
+    - cron: "45 0 * * 2-6"    # 7:45 PM EST / 8:45 PM EDT (next day in UTC)
+    - cron: "30 3 * * 2-6"    # 10:30 PM EST / 11:30 PM EDT (next day in UTC)
   workflow_dispatch: {}
 
 permissions:
@@ -39,6 +43,12 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TREMOR_SITE_URL: ${{ vars.TREMOR_SITE_URL || 'https://example.com' }}
       TREMOR_SITE_NAME: ${{ vars.TREMOR_SITE_NAME || 'Squallcast' }}
+      # Search engine ownership tags written into every page (optional; docs/search-console.md).
+      TREMOR_GOOGLE_SITE_VERIFICATION: ${{ vars.TREMOR_GOOGLE_SITE_VERIFICATION }}
+      TREMOR_BING_SITE_VERIFICATION: ${{ vars.TREMOR_BING_SITE_VERIFICATION }}
+      # Live server (docs/hosting.md). Until these secrets exist, sending and account backups are skipped.
+      TREMOR_PUBLISH_TOKEN: ${{ secrets.TREMOR_PUBLISH_TOKEN }}
+      TREMOR_BACKUP_PASSPHRASE: ${{ secrets.TREMOR_BACKUP_PASSPHRASE }}
     steps:
       - uses: actions/checkout@v5
 
@@ -61,8 +71,9 @@ jobs:
           key: prices-${{ github.run_id }}
           restore-keys: prices-
 
-      - name: Download full price history (only if the cache was empty)
+      - name: Restore prices from the newest backup (only if the cache was empty)
         run: |
+          if [ ! -f data/tremor.sqlite ]; then python -m tremor.price_backup restore; fi
           if [ ! -f data/tremor.sqlite ]; then python -m tremor.ingest; fi
 
       - name: Run the daily job
@@ -73,12 +84,33 @@ jobs:
         if: always() && steps.restore.outcome == 'success'
         run: python -m tremor.backup upload
 
+      - name: Back up the price database (about once a week)
+        # Refuses (and fails the run, so GitHub emails you) if this database has fewer
+        # companies or rows than the last backup.
+        if: success()
+        run: python -m tremor.price_backup upload
+
       - name: Save the price database
         if: success()
         uses: actions/cache/save@v4
         with:
           path: data/tremor.sqlite
           key: prices-${{ github.run_id }}
+
+      - name: Send the results to the live site
+        # The bundle is also kept on the private "live-bundle" release, which a restarted
+        # server loads by itself. The server refuses any ledger that would lose history.
+        if: success()
+        run: |
+          python -m tremor.publish bundle "$RUNNER_TEMP/bundle.tar.gz"
+          python -m tremor.publish store "$RUNNER_TEMP/bundle.tar.gz"
+          if [ -n "$TREMOR_PUBLISH_TOKEN" ]; then
+            python -m tremor.publish send "$RUNNER_TEMP/bundle.tar.gz"
+          fi
+
+      - name: Back up accounts and waitlist from the live site (encrypted)
+        if: always() && env.TREMOR_PUBLISH_TOKEN != '' && env.TREMOR_BACKUP_PASSPHRASE != ''
+        run: python -m tremor.publish backup
 
       - name: Keep a copy of the ledger and site with this run
         if: always() && steps.restore.outcome == 'success'

@@ -4,24 +4,24 @@
 <p class="lede">Written {{ run.created_at | ts }}, before the deadline of {{ run.deadline | ts }}
 {%- if not run.on_time %} <strong class="warn">(late: excluded from the scorecard)</strong>{% endif %}.
 Fingerprint <code>{{ run.run_hash }}</code>.</p>
-<p>Each range is the band the price change is estimated to land inside with 90% probability. Results appear
-once each period has ended. A miss is expected about one time in ten.</p>
-<table class="day">
+<p>Each range is the band the price change is estimated to land inside with 90% probability. Each result says whether
+the real move landed inside or outside the range, once the period has ended. A miss is expected about one time in ten.</p>
+<div class="table-wrap"><table class="day">
   <thead><tr><th scope="col">Ticker</th><th scope="col">Name</th>
-    <th scope="col">Next week: 90% range</th><th scope="col">Real move</th>
-    <th scope="col">Next month: 90% range</th><th scope="col">Real move</th></tr></thead>
+    <th scope="col">Next week: 90% range</th><th scope="col">Result</th>
+    <th scope="col">Next month: 90% range</th><th scope="col">Result</th></tr></thead>
   <tbody>
   {% for r in rows %}
-    <tr><th scope="row">{{ r.ticker }}</th><td>{{ r.name }}</td>
+    <tr><th scope="row">{% if ticker_paths and r.ticker in ticker_paths %}<a href="{{ ticker_paths[r.ticker] }}">{{ r.ticker }}</a>{% else %}{{ r.ticker }}{% endif %}</th><td>{{ r.name }}</td>
     {% for h in (5, 21) %}
       {% set c = r[h] %}
       {% if c %}
       <td>{{ c.lo | pct(1, True) }} to {{ c.hi | pct(1, True) }}</td>
-      <td>{% if c.status == 'scored' %}{{ c.actual | pct(1, True) }} <span class="{{ 'in' if c.inside else 'out' }}">{{ 'inside' if c.inside else 'outside' }}</span>{% elif c.status == 'no_data' %}no data{% else %}pending{% endif %}</td>
+      <td>{% if c.status == 'scored' %}<span class="{{ 'in' if c.inside else 'out' }}">{{ 'inside' if c.inside else 'outside' }}</span>{% elif c.status == 'no_data' %}no data{% else %}pending{% endif %}</td>
       {% else %}<td>n/a</td><td></td>{% endif %}
     {% endfor %}
     </tr>
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 {% endblock %}

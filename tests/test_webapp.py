@@ -1,4 +1,4 @@
-"""Tests for the web app: portfolio risk maths, accounts and security, plan limits,
+"""Tests for the web app: portfolio risk maths, accounts and security, limits,
 notices and wording.
 
 The promises being tested:
@@ -6,7 +6,7 @@ The promises being tested:
 - passwords and session tokens are never stored in readable form;
 - forms are refused without a valid CSRF token, and sign-in is rate limited;
 - one user can never see or change another user's portfolio;
-- Free and Pro limits are enforced on the server, with the same numbers for both;
+- limits are enforced on the server, with the same numbers for everyone;
 - no page tells anyone what to do with their money.
 """
 import re
@@ -94,11 +94,6 @@ def make_portfolio(c, name="Main", holdings=(("SPY", "10", "shares"), ("AAA", "2
     for t, a, u in holdings:
         assert post(c, url, action="set-holding", ticker=t, amount=a, unit=u).status_code == 303
     return url
-
-
-def set_plan(email, plan):
-    with store.engine().begin() as con:
-        con.execute(sa.update(store.users).where(store.users.c.email == email).values(plan=plan))
 
 
 # ------------------------------------------------------------------ risk maths
@@ -198,18 +193,6 @@ def test_portfolio_figure_sits_between_unrelated_and_lockstep(world):
     # more cash, same other holdings: a smaller estimated swing
     r2 = service.compute(rows[:3] + [Row("CASH", 50000, "usd")], WEEK1[-1], fc, m)
     assert r2["h"]["5"]["sigma"] < w["sigma"]
-
-
-def test_weekly_anchor():
-    assert service.weekly_anchor([]) is None
-    assert service.weekly_anchor(["2026-12-14"]) == "2026-12-14"                    # nothing earlier yet
-    assert service.weekly_anchor(WEEK1[:3]) == "2026-12-09"                         # first week not complete
-    assert service.weekly_anchor(WEEK1) == "2026-12-11"                             # Friday completes the week
-    assert service.weekly_anchor(WEEK1 + ["2026-12-14", "2026-12-15"]) == "2026-12-11"
-    assert service.weekly_anchor(WEEK1[:4] + ["2026-12-14"]) == "2026-12-10"        # Friday was a holiday
-
-
-# ------------------------------------------------------------------ security
 
 
 def test_passwords_are_hashed_and_checked():
@@ -345,7 +328,6 @@ def test_one_user_cannot_reach_anothers_portfolio(world):
     signup(a, "a@example.com")
     url = make_portfolio(a)
     signup(b, "b@example.com")
-    set_plan("b@example.com", "pro")
     assert b.get(url).status_code == 404
     assert b.get(url + "history.csv").status_code == 404
     for action in ("delete", "rename", "set-holding", "remove-holding"):
@@ -359,48 +341,45 @@ def test_one_user_cannot_reach_anothers_portfolio(world):
 # ------------------------------------------------------------------ plans
 
 
-def test_free_plan_limits_and_gating(client, world):
+def test_limits_and_views_are_the_same_for_everyone(client, world):
     signup(client)
     many = [("SPY", "1", "shares")] + [(t, "100", "usd") for t in TICKERS[1:10]]
     url = make_portfolio(client, holdings=many)
-    r = post(client, url, action="set-holding", ticker="KKK", amount="5", unit="usd")
-    assert r.status_code == 400 and "up to 10 holdings" in r.text       # the 11th is refused
     assert post(client, url, action="set-holding", ticker="SPY", amount="3", unit="shares").status_code == 303   # edits still work
-    r = post(client, "/app/portfolios/", page="/app/", name="Second")
-    assert r.status_code == 400 and "includes 1 portfolio" in r.text
     r = post(client, url, action="set-holding", ticker="ZZZZ", amount="5", unit="usd")
     assert r.status_code == 400 and "not covered" in r.text
     assert post(client, url, action="set-holding", ticker="SPY", amount="-5", unit="usd").status_code == 400
-    assert post(client, url, action="alerts", threshold="10", enabled="yes").status_code == 400   # Pro only
+    assert post(client, url, action="alerts", threshold="10", enabled="yes").status_code == 303
     html = client.get(url).text
     assert "Risk score" in html and "Estimated typical move" in html
-    assert "Estimated 90% range for the next week" not in html and "part of the Pro plan" in html
-    assert client.get(url + "history.csv").status_code == 404
+    assert "Estimated 90% range for the next week" in html
+    assert client.get(url + "history.csv").status_code == 200
+    for word in ("Pro plan", "not on sale", "Upgrade", "Free plan"):
+        assert word not in html
 
 
-def test_free_is_weekly_pro_is_daily_with_the_same_numbers(client, world):
-    add_run(world, "2026-12-14", sigma=0.021)                          # Monday of a new week
+def test_portfolio_and_holding_limits(client, world, monkeypatch):
+    from tremor.webapp import settings
+    monkeypatch.setattr(settings, "LIMITS", settings.Limits(max_portfolios=2, max_holdings=3))
+    signup(client)
+    url = make_portfolio(client)                                       # 3 holdings: at the limit
+    r = post(client, url, action="set-holding", ticker=TICKERS[5], amount="5", unit="usd")
+    assert r.status_code == 400 and "up to 3 holdings" in r.text
+    assert post(client, "/app/portfolios/", page="/app/", name="Second").status_code == 303
+    r = post(client, "/app/portfolios/", page="/app/", name="Third")
+    assert r.status_code == 400 and "up to 2 portfolios" in r.text
+
+
+def test_daily_figures_use_the_latest_run(client, world):
+    add_run(world, "2026-12-14", sigma=0.021)
     add_run(world, "2026-12-15", sigma=0.022)
     signup(client)
     url = make_portfolio(client)
-    free = client.get(url).text
-    assert "close of Dec 11, 2026" in free                             # last run of the completed week
-    with store.engine().begin() as con:
-        free_snap = con.execute(sa.select(store.snapshots)).first()
-    set_plan("a@example.com", "pro")
-    pro = client.get(url).text
-    assert "close of Dec 15, 2026" in pro and "Estimated 90% range for the next week" in pro
-    assert client.get(url + "history.csv").status_code == 200
-    # Same method for everyone: recomputing the free date by hand gives the stored free figure.
-    with store.engine().begin() as con:
-        rows = service.get_holdings(con, free_snap.portfolio_id)
-    again = service.compute(rows, "2026-12-11", service.forecasts_for("2026-12-11"), riskmodel.load())
-    assert again["h"]["5"]["sigma"] == pytest.approx(free_snap.sigma5)
+    assert "close of Dec 15, 2026" in client.get(url).text
 
 
 def test_pro_notice_when_the_estimate_jumps_but_not_when_holdings_change(client, world):
     signup(client)
-    set_plan("a@example.com", "pro")
     url = make_portfolio(client)
     client.get(url)                                                     # saves the Dec 11 estimate
     post(client, url, action="set-holding", ticker="CCC", amount="9000", unit="usd")   # an edit: a big change in risk
@@ -426,7 +405,6 @@ def test_pro_notice_when_the_estimate_jumps_but_not_when_holdings_change(client,
 
 def test_refresh_job_builds_history_without_visits(client, world):
     signup(client)
-    set_plan("a@example.com", "pro")
     url = make_portfolio(client)
     client.get(url)
     for d in ("2026-12-14", "2026-12-15"):
@@ -469,7 +447,6 @@ def test_no_page_gives_advice_and_every_page_has_the_disclaimer(client, world):
 
     check(["/market/", "/methodology/portfolio-risk/", "/account/login/", "/account/signup/"])   # signed out
     signup(client)
-    set_plan("a@example.com", "pro")
     url = make_portfolio(client)
     client.get(url)
     check(["/market/", "/methodology/portfolio-risk/", "/account/", "/app/", url])
@@ -498,3 +475,11 @@ def test_explanations_read_sensibly(world):
     assert "no diversification effect" in explain.diversification(one)[0]
     assert explain.change_words(0.0205, 0.02) == "little changed"
     assert explain.change_words(0.03, 0.02) == "up about 50%"
+
+
+def test_app_engine_checks_connections_before_reuse(tmp_path):
+    # A sleeping free Postgres drops idle connections; reusing one unchecked would
+    # fail the first request after every quiet spell.
+    from tremor.webapp import store
+    eng = store.engine(f"sqlite:///{tmp_path / 'ping.sqlite'}")
+    assert eng.pool._pre_ping

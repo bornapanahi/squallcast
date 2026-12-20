@@ -41,12 +41,25 @@ python -m tremor.ingest --days 10   # daily top-up
 | `tremor/site.py`, `tremor/templates/` | Builds the public scorecard pages (static HTML) |
 | `tremor/daily.py` | The daily job: top up prices, score, forecast, rebuild the site |
 | `tremor/backup.py` | Restores and backs up the ledger (GitHub release assets) |
+| `tremor/price_backup.py` | Restores and backs up the price database, so delisted companies are kept |
 | `tests/test_live_scorecard.py` | Ledger, scoring, live-equals-backtest and site tests |
 | `tremor/waitlist.py` | Email waitlist: double opt-in, consent record, one-click unsubscribe |
 | `tremor/mailer.py` | Sends email over SMTP (or saves it to `data/outbox/` when SMTP isn't set) |
 | `tremor/web.py` | Small web server: serves the built site and handles the waitlist form |
 | `tests/test_waitlist.py` | Waitlist, unsubscribe and landing page tests |
+| `tremor/publish.py` | Sends each day's ledger, risk model and pages to the live server; backs up accounts |
+| `Dockerfile`, `render.yaml`, `deploy/` | The live server on Render (setup: `docs/hosting.md`) |
+| `tests/test_publish.py`, `tests/test_postgres.py` | Publishing, backup and Postgres tests |
+| `tremor/seo.py`, `tests/test_seo.py` | Google and Bing ownership checks, live-site search checkup |
 | `tools/tiingo_coverage.py` | Checks whether Tiingo has prices for companies Yahoo is missing |
+
+## Hosting
+
+The site runs for $0 with no card on file: Render's free web service (redeploys on every push to
+main), Neon's free Postgres for accounts and the waitlist, and a free UptimeRobot ping that keeps it
+awake. The daily job sends its results to the server each evening. Setup, limits, backups and
+restore: [`docs/hosting.md`](docs/hosting.md). Once it's live, connect Google Search Console and
+Bing Webmaster Tools: [`docs/search-console.md`](docs/search-console.md).
 
 ## Daily job and public scorecard (step 4)
 
@@ -59,7 +72,8 @@ python -m http.server -d site_build    # preview at http://localhost:8000/scorec
 ```
 
 It runs automatically every weekday evening in GitHub Actions (`.github/workflows/daily.yml`):
-at 6:30 PM New York time, with retries at 7:45 PM and 10:30 PM that do nothing if the evening's
+at 6:30 PM New York time (7:30 PM in summer; schedules run in UTC), with retries at 7:45 PM and
+10:30 PM that do nothing if the evening's
 forecasts are already logged. It can also be started by hand from the Actions tab ("Run workflow").
 GitHub emails the repository owner when a run fails. Missed days are never filled in later.
 
@@ -97,12 +111,22 @@ again; the ledger cannot. Every run that changes it uploads a new compressed cop
 copies from the last 30 days are kept, plus one per month forever. Before uploading, the job checks
 the hash chain and that the new ledger still contains every earlier run, so a broken run cannot
 replace a good backup. Each Actions run also keeps its own copy for 90 days. The ledger holds no
-secrets (it is published on the scorecard as CSV), so the backups are not encrypted.
+secrets (its forecasts are published on the scorecard as CSV; realised outcomes are not), so the
+backups are not encrypted.
+
+**The price database is backed up too.** The free price feed drops a company's history soon after
+it leaves the market, so a fresh download is not the same as the database we have. About once a week
+the job uploads a compressed copy to the private `price-backups` release (`tremor/price_backup.py`),
+keeping the newest four. If the Actions cache is lost, the newest copy is restored instead of
+re-downloading. An upload is refused if any company or any day of prices would be lost compared with
+the last copy.
 
 **Pages** (clean URLs, a title, description and canonical link each, plus sitemap.xml and robots.txt):
 `/scorecard/`, `/scorecard/methodology/`, `/scorecard/backtest/`, `/scorecard/log/` and one page per
 day (`/scorecard/log/2026-12-14/`, marked noindex because they are mostly tables). Raw data is at
-`/scorecard/data/forecasts.csv` and `runs.csv`. Set `TREMOR_SITE_URL` and `TREMOR_SITE_NAME` once
+`/scorecard/data/forecasts.csv` and `runs.csv`. The public CSV leaves out realised returns,
+realised variance and QLIKE (they are close to raw price data, which Yahoo's terms don't let us
+redistribute); those stay in the private ledger, which the scoring reads. Set `TREMOR_SITE_URL` and `TREMOR_SITE_NAME` once
 the name and domain are chosen. Verdicts stay at "too early to judge" until 60 trading days are scored.
 
 **Swapping the data feed.** Write a `PriceSource` subclass in `tremor/sources.py`, register it, and set
@@ -140,7 +164,7 @@ allows 5 signups per IP per hour. If the server sits behind a proxy or CDN, run 
 |---|---|
 | `TREMOR_SITE_NAME`, `TREMOR_SITE_URL` | Product name and domain, used everywhere including emails |
 | `TREMOR_FOUNDER_NAME` | Name on the About page |
-| `TREMOR_CONTACT_EMAIL` | Contact address for privacy requests (shown only when set) |
+| `TREMOR_CONTACT_EMAIL` | Public contact address (About, Privacy, footer); set to an empty value to hide it |
 | `TREMOR_SMTP_HOST`, `TREMOR_SMTP_PORT`, `TREMOR_SMTP_USER`, `TREMOR_SMTP_PASSWORD` | Any SMTP email provider |
 | `TREMOR_MAIL_FROM` | Sender, e.g. `Squallcast <hello@squallcast.com>` (must be on a domain verified with the provider) |
 | `TREMOR_WAITLIST_DB` | Where signups are stored |

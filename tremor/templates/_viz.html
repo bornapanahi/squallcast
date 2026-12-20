@@ -1,0 +1,119 @@
+{# Small charts drawn as inline SVG. No JavaScript and no inline styles, so pages stay fast
+   and work under the strict Content-Security-Policy. Sizes use percentages, so each chart
+   stretches to its container while the text inside stays a readable size. #}
+
+{# Maps a level word to its step on the six-step risk scale (see webapp/risk.py LEVELS). #}
+{% set LEVEL_STEP = {"Very low": 1, "Low": 2, "Moderate": 3, "Elevated": 4, "High": 5, "Very high": 6} %}
+
+{# Signed percent with a true minus sign, e.g. +4.2% or −3.9%. Works in both page builders. #}
+{% macro sg(x) %}{{ ('%+.1f' | format(x)) | replace('-', '−') }}%{% endmacro %}
+
+{% macro level_chip(level) -%}
+<span class="lv lv-{{ LEVEL_STEP.get(level | capitalize, 0) }}">{{ level | capitalize }}</span>
+{%- endmacro %}
+
+{# The 0-100 risk score on the six-band scale. Band edges are the scores where each level
+   starts: the annual volatility bounds in webapp/risk.py LEVELS (6%, 11%, 18%, 28%, 45%)
+   put through the same fixed log scale, which gives 20, 37, 51, 64 and 77.
+   tests/test_design.py fails if these drift from risk.py. #}
+{% macro gauge(score, level, compact=False) -%}
+{% set edges = [0, 20, 37, 51, 64, 77, 100] %}
+{% set s = [[score | float, 0] | max, 100] | min %}
+<svg class="gauge" role="img" aria-label="Risk score {{ score }} out of 100: {{ level | lower }}, on a scale from very low to very high"
+     {% if compact %}height="30"{% else %}height="56"{% endif %}>
+  {% for i in range(6) %}
+  <rect class="b{{ i + 1 }}" x="{{ edges[i] + (0 if i == 0 else 0.4) }}%" y="8"
+        width="{{ edges[i + 1] - edges[i] - (0 if i in (0, 5) else 0.8) - (0.4 if i in (0, 5) else 0) }}%" height="12" rx="3"></rect>
+  {% endfor %}
+  <circle class="mark" cx="{{ s }}%" cy="14" r="8"></circle>
+  {% if not compact %}
+  <text class="ends" x="0" y="44">Very low</text>
+  <text class="ends" x="100%" y="44" text-anchor="end">Very high</text>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{# A 90% range as a band around zero. `scale` is the largest move the axis shows on each side,
+   so bars that share a scale can be compared. #}
+{% macro range_bar(lo, hi, scale, label="", compact=False) -%}
+{% set sc = scale if scale and scale > 0 else 1 %}
+{% set x0 = [[50 + 50 * lo / sc, 0] | max, 100] | min %}
+{% set x1 = [[50 + 50 * hi / sc, 0] | max, 100] | min %}
+<svg class="range" role="img" aria-label="{{ label or ('90% range ' ~ sg(lo) ~ ' to ' ~ sg(hi)) }}"
+     {% if compact %}height="12"{% else %}height="52"{% endif %}>
+  {% if compact %}
+  <line class="axis" x1="0" x2="100%" y1="6" y2="6"></line>
+  <rect class="band" x="{{ x0 | round(2) }}%" y="1" width="{{ (x1 - x0) | round(2) }}%" height="10" rx="2"></rect>
+  <line class="zero" x1="50%" x2="50%" y1="0" y2="12"></line>
+  {% else %}
+  <text x="50%" y="8" text-anchor="middle">no change</text>
+  <line class="axis" x1="0" x2="100%" y1="24" y2="24"></line>
+  <rect class="band" x="{{ x0 | round(2) }}%" y="15" width="{{ (x1 - x0) | round(2) }}%" height="18" rx="4"></rect>
+  <line class="zero" x1="50%" x2="50%" y1="11" y2="37"></line>
+  <text class="v" x="{{ x0 | round(2) }}%" y="50" text-anchor="middle">{{ sg(lo) }}</text>
+  <text class="v" x="{{ x1 | round(2) }}%" y="50" text-anchor="middle">{{ sg(hi) }}</text>
+  {% endif %}
+</svg>
+{%- endmacro %}
+
+{# How often real moves landed inside the 90% range, on a 50% to 100% axis with the 90% target marked. #}
+{% macro calibration(coverage) -%}
+{% if coverage == coverage and coverage is not none %}
+{% set x = [[(coverage - 50) * 2, 0] | max, 100] | min %}
+<svg class="calib" role="img" aria-label="{{ coverage | round(1) }}% inside the range, against a target of 90%">
+  <rect class="track" x="0" y="12" width="100%" height="10" rx="3"></rect>
+  <rect class="fill" x="0" y="12" width="{{ x | round(2) }}%" height="10" rx="3"></rect>
+  <line class="target" x1="80%" x2="80%" y1="8" y2="26"></line>
+  <text x="80%" y="6" text-anchor="middle">target 90%</text>
+  <text x="0" y="36">50%</text>
+  <text x="100%" y="36" text-anchor="end">100%</text>
+</svg>
+{% endif %}
+{%- endmacro %}
+
+{# Past one-week forecasts for one ticker. Each bar is the 90% range logged that day; the dot is the
+   real move once the week was over (a hollow square when it landed outside the range). `c` comes from
+   tickerpages.history_chart. x is in percent of the width, y in pixels. #}
+{% macro history(c, ticker) -%}
+<div class="hist-frame">
+<svg class="hist-y" height="{{ c.height + 22 }}" aria-hidden="true">
+  {% for t in c.ticks %}<text x="100%" y="{{ t.y + 4 }}" text-anchor="end">{{ t.label }}</text>{% endfor %}
+</svg>
+<svg class="hist" height="{{ c.height + 22 }}" role="img"
+     aria-label="{{ ticker }}: {{ c.n }} one-week 90% ranges from {{ c.first }} to {{ c.last }}; {{ c.n_scored }} scored, {{ c.n_inside }} of them inside the range">
+  <rect class="plot" x="0" y="0" width="100%" height="{{ c.height }}" rx="6"></rect>
+  {% for t in c.ticks %}
+  <line class="{{ 'zero' if t.v == 0 else 'grid' }}" x1="0" x2="100%" y1="{{ t.y }}" y2="{{ t.y }}"></line>
+  {% endfor %}
+  {% for p in c.points %}
+  <rect class="band" x="{{ p.x0 }}%" y="{{ p.y_hi }}" width="{{ p.w }}%" height="{{ p.h }}" rx="1.5"></rect>
+  {% endfor %}
+  {% for p in c.points if p.y_moved is not none %}
+  {% if p.inside %}
+  <circle class="hit" cx="{{ p.x }}%" cy="{{ p.y_moved }}" r="3.5"></circle>
+  {% else %}
+  <rect class="miss" x="{{ p.x }}%" y="{{ p.y_moved - 4 }}" width="8" height="8" transform="translate(-4 0)"></rect>
+  {% endif %}
+  {% endfor %}
+  {% for p in c.points %}{% if loop.index0 % c.label_every == 0 %}
+  <text class="xt{{ ' alt' if (loop.index0 // c.label_every) % 2 == 1 }}" x="{{ p.x }}%" y="{{ c.height + 16 }}" text-anchor="{{ 'start' if loop.first else 'middle' }}">{{ p.as_of[5:] | replace('-', '/') }}</text>
+  {% endif %}{% endfor %}
+</svg>
+</div>
+{%- endmacro %}
+
+{# Where one ticker sits among its peers on the 0-100 risk scale: a dot per peer, a ring for this one. #}
+{% macro peer_strip(scores, mine, ticker) -%}
+{% set edges = [0, 20, 37, 51, 64, 77, 100] %}
+<svg class="peers" height="58" role="img" aria-label="{{ ticker }} scores {{ mine }} out of 100; its {{ scores | length }} peers are shown as dots on the same scale">
+  {% for i in range(6) %}
+  <rect class="b{{ i + 1 }}" x="{{ edges[i] }}%" y="24" width="{{ edges[i + 1] - edges[i] }}%" height="6"></rect>
+  {% endfor %}
+  {% for s in scores %}
+  <circle class="peer" cx="{{ [[s.score, 0.6] | max, 99.4] | min }}%" cy="{{ 12 + (loop.index0 % 3) * 3 }}" r="3"></circle>
+  {% endfor %}
+  <circle class="me" cx="{{ [[mine, 1] | max, 99] | min }}%" cy="27" r="8"></circle>
+  <text x="0" y="52">Very low</text>
+  <text x="100%" y="52" text-anchor="end">Very high</text>
+</svg>
+{%- endmacro %}

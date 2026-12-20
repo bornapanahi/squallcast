@@ -24,16 +24,17 @@ from starlette.routing import Route
 
 from .. import config
 from ..site import Page, make_env
-from . import explain, risk, riskmodel, security, service, settings, store
+from . import explain, importer, risk, riskmodel, security, service, settings, store
 from .service import UserError
 
 _env = None
 
 MESSAGES = {
-    "created": "Portfolio created. Add your holdings below.",
+    "created": "Portfolio created. Add your holdings below, one at a time or by importing a list.",
     "saved": "Saved.",
     "removed": "Holding removed.",
     "deleted": "Portfolio deleted.",
+    "imported": "Import saved. Your holdings are listed below.",
     "password": "Password changed. Other devices have been signed out.",
     "signed-out": "You are signed out.",
     "account-deleted": "Your account and all its data have been deleted.",
@@ -60,10 +61,6 @@ class Ctx:
     ip: str
     now: object
 
-    @property
-    def plan(self) -> settings.Plan:
-        return settings.plan(self.user.plan if self.user else "free")
-
 
 def client_ip(request: Request) -> str:
     if settings.TRUST_PROXY:
@@ -78,7 +75,7 @@ def render(ctx: Ctx, template: str, title: str, status: int = 200, description: 
     page = Page(ctx.request.url.path, f"{title} | {config.SITE_NAME}", description or f"{title}.", template,
                 index=index)
     html = env().get_template(f"webapp/{template}").render(
-        page=page, user=ctx.user, plan=ctx.plan, csrf=ctx.csrf, message=MESSAGES.get(
+        page=page, user=ctx.user, limits=settings.LIMITS, csrf=ctx.csrf, message=MESSAGES.get(
             ctx.request.query_params.get("msg", "")), data_source=config.PRICE_SOURCE,
         updated=store.iso(ctx.now), **data)
     return HTMLResponse(html, status_code=status)
@@ -121,14 +118,42 @@ def _run(fn, request: Request, form: dict, login: bool) -> Response:
         return resp
 
 
-def view(fn, login: bool = True):
+def view(fn, login: bool = True, upload: bool = False):
+    """upload=True is only for the import page: it accepts one file and longer text,
+    both capped at importer.MAX_BYTES. Every other form keeps the small limits."""
     async def endpoint(request: Request) -> Response:
         form = {}
         if request.method == "POST":
-            data = await request.form(max_files=0, max_fields=20)
-            form = {k: str(v)[:2000] for k, v in data.items()}
+            if upload:
+                form = await _read_upload_form(request)
+            else:
+                data = await request.form(max_files=0, max_fields=20)
+                form = {k: str(v)[:2000] for k, v in data.items()}
         return await run_in_threadpool(_run, fn, request, form, login)
     return endpoint
+
+
+async def _read_upload_form(request: Request) -> dict:
+    """The file's text goes into form['file_text'] (or a message into form['file_error']).
+    The file itself is never saved to disk by us or kept after the request."""
+    cap = importer.MAX_BYTES
+    if int(request.headers.get("content-length") or 0) > cap + 64 * 1024:
+        return {"file_error": f"That is too large. The limit is {cap // 1024} KB."}
+    form: dict = {}
+    async with request.form(max_files=1, max_fields=20, max_part_size=cap + 1) as data:
+        for k, v in data.items():
+            if isinstance(v, str):
+                form[k] = v[:cap + 1]
+            elif k == "file" and v.filename:
+                raw = await v.read(cap + 1)
+                if len(raw) > cap:
+                    form["file_error"] = f"That file is too large. The limit is {cap // 1024} KB."
+                else:
+                    try:
+                        form["file_text"] = importer.decode_upload(raw)
+                    except UserError as e:
+                        form["file_error"] = str(e)
+    return form
 
 
 def not_found(ctx: Ctx) -> HTMLResponse:
@@ -234,7 +259,7 @@ def logout(ctx: Ctx) -> Response:
 
 
 def account(ctx: Ctx, error: str = "", status: int = 200) -> Response:
-    return render(ctx, "account.html", "Your account", status, error=error, plans=settings.PLANS,
+    return render(ctx, "account.html", "Your account", status, error=error,
                   min_len=settings.PASSWORD_MIN)
 
 
@@ -290,10 +315,10 @@ def dashboard(ctx: Ctx, error: str = "", status: int = 200) -> Response:
         prev = service.previous_snapshot(ctx.con, p.id, snap["as_of"]) if snap else None
         cards.append(dict(p=p, snap=snap, n=len(service.get_holdings(ctx.con, p.id)),
                           change=explain.change_words(snap["h"]["5"]["sigma"], prev.sigma5) if snap and prev else None))
-    alerts = service.user_alerts(ctx.con, ctx.user.id, unread_only=True) if ctx.plan.alerts else []
+    alerts = service.user_alerts(ctx.con, ctx.user.id, unread_only=True)
     return render(ctx, "dashboard.html", "Your portfolios", status, cards=cards, error=error,
                   alerts=[dict(a=a, text=explain.alert_text(a)) for a in alerts],
-                  can_add=len(cards) < ctx.plan.max_portfolios, data_ready=bool(service.run_dates()) and
+                  can_add=len(cards) < settings.LIMITS.max_portfolios, data_ready=bool(service.run_dates()) and
                   riskmodel.load() is not None)
 
 
@@ -318,7 +343,6 @@ def portfolio(ctx: Ctx, error: str = "", status: int = 200) -> Response:
     p = _portfolio(ctx)
     if p is None:
         return not_found(ctx)
-    plan = ctx.plan
     rows = service.get_holdings(ctx.con, p.id)
     snap = service.ensure_snapshot(ctx.con, ctx.user, p, ctx.now)
     text, hist, spark = {}, [], None
@@ -327,19 +351,18 @@ def portfolio(ctx: Ctx, error: str = "", status: int = 200) -> Response:
         same = prev is not None and prev.holdings_hash == service.holdings_hash(rows)
         text = dict(headline=explain.headline(snap), change=explain.change(snap, prev, same),
                     diversification=explain.diversification(snap), concentration=explain.concentration(snap),
-                    coverage=explain.coverage(snap), ranges=explain.ranges(snap) if plan.ranges else [])
-        if plan.history:
-            hist = service.history(ctx.con, p.id)
-            spark = sparkline([math.expm1(h.sigma5) * 100 for h in hist])
+                    coverage=explain.coverage(snap), ranges=explain.ranges(snap))
+        hist = service.history(ctx.con, p.id)
+        spark = sparkline([math.expm1(h.sigma5) * 100 for h in hist])
     by_ticker = {h["ticker"]: h for h in snap["holdings"]} if snap else {}
     model = riskmodel.load()
     return render(ctx, "portfolio.html", p.name, status, p=p, rows=rows, snap=snap, text=text, error=error,
                   by_ticker=by_ticker, history=list(reversed(hist)), spark=spark,
-                  can_add=len(rows) < plan.max_holdings, thresholds=settings.ALERT_THRESHOLDS,
+                  can_add=len(rows) < settings.LIMITS.max_holdings, thresholds=settings.ALERT_THRESHOLDS,
                   model_as_of=model.as_of if model else None,
                   data_ready=bool(service.run_dates()) and model is not None,
                   alerts=[dict(a=a, text=explain.alert_text(a)) for a in service.user_alerts(ctx.con, ctx.user.id)
-                          if a.portfolio_id == p.id] if plan.alerts else [])
+                          if a.portfolio_id == p.id])
 
 
 def portfolio_action(ctx: Ctx) -> Response:
@@ -361,7 +384,7 @@ def portfolio_action(ctx: Ctx) -> Response:
             ctx.con.execute(sa.update(store.portfolios).where(store.portfolios.c.id == p.id)
                             .values(name=service.clean_name(f.get("name", ""))))
             return redirect(here, "saved")
-        if action == "alerts" and ctx.plan.alerts:
+        if action == "alerts":
             threshold = int(f.get("threshold", "0"))
             if threshold not in settings.ALERT_THRESHOLDS:
                 raise UserError("Choose one of the listed thresholds.")
@@ -378,9 +401,40 @@ def portfolio_action(ctx: Ctx) -> Response:
     return portfolio(ctx, "That request was not understood.", 400)
 
 
+def import_page(ctx: Ctx, error: str = "", status: int = 200, preview: dict | None = None) -> Response:
+    """Import holdings from a brokerage export (CSV) or a pasted list. Two steps:
+    'preview' reads the input and shows what would be saved; 'confirm' saves it."""
+    p = _portfolio(ctx)
+    if p is None:
+        return not_found(ctx)
+    f = ctx.form
+    data = dict(p=p, n_now=len(service.get_holdings(ctx.con, p.id)), max_kb=importer.MAX_BYTES // 1024,
+                text=f.get("text", "") if not f.get("file_text") else "", plain_unit=f.get("plain_unit", "shares"),
+                mode=f.get("mode", "add"), weight_total=f.get("weight_total", ""), preview=preview)
+    title = f"Import holdings into {p.name}"
+    if ctx.request.method != "POST" or error:
+        return render(ctx, "import.html", title, status, error=error, **data)
+    if not _writes_ok(ctx):
+        return render(ctx, "import.html", title, 429, error="Too many changes in the last hour. Please try again later.",
+                      **data)
+    try:
+        if f.get("step") == "confirm":
+            importer.apply(ctx.con, ctx.user, p, f.get("rows", ""), f.get("mode", ""))
+            return redirect(f"/app/portfolios/{p.id}/", "imported")
+        if f.get("file_error"):
+            raise UserError(f["file_error"])
+        source = f.get("file_text") or f.get("text", "")
+        total = service.parse_amount(f["weight_total"]) if f.get("weight_total", "").strip() else None
+        parsed = importer.parse(source, f.get("plain_unit", "shares"), total)
+        data["preview"] = importer.plan(ctx.con, p, parsed, f.get("mode", "add"))
+    except UserError as e:
+        return render(ctx, "import.html", title, 400, error=str(e), **data)
+    return render(ctx, "import.html", title, **data)
+
+
 def history_csv(ctx: Ctx) -> Response:
     p = _portfolio(ctx)
-    if p is None or not ctx.plan.history:
+    if p is None:
         return not_found(ctx)
     buf = io.StringIO()
     w = csv.writer(buf)
@@ -422,7 +476,7 @@ def method(ctx: Ctx) -> Response:
                   description="How we combine volatility forecasts for single stocks and funds into one portfolio "
                               "figure, why correlation matters, how it was tested and where it can go wrong.",
                   index=True, check=check, levels=risk.LEVELS, window=riskmodel.WINDOW,
-                  shrink=riskmodel.SHRINK, plans=settings.PLANS,
+                  shrink=riskmodel.SHRINK,
                   labels={"5": "Next week (5 trading days)", "21": "Next month (21 trading days)"}, app_key=f"corr_shrink_{riskmodel.SHRINK:.1f}")
 
 
@@ -441,6 +495,8 @@ def routes() -> list[Route]:
         Route("/app/portfolios/", view(create_portfolio), methods=["POST"]),
         Route("/app/portfolios/{pid:int}/", view(portfolio), methods=["GET"]),
         Route("/app/portfolios/{pid:int}/", view(portfolio_action), methods=["POST"]),
+        Route("/app/portfolios/{pid:int}/import/", view(import_page), methods=["GET"]),
+        Route("/app/portfolios/{pid:int}/import/", view(import_page, upload=True), methods=["POST"]),
         Route("/app/portfolios/{pid:int}/history.csv", view(history_csv), methods=["GET"]),
         Route("/app/alerts/{aid:int}/read/", view(read_alert), methods=["POST"]),
     ]

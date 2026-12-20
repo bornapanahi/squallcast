@@ -1,24 +1,7 @@
 {% extends "webapp/layout.html" %}
 {% block body %}
 <h1>Your account</h1>
-<p>Signed in as <strong>{{ user.email }}</strong>. Plan: <strong>{{ plan.label }}</strong>.</p>
-
-<h2 class="section">Plans</h2>
-<p>Every plan uses exactly the same forecasts and the same method. Plans differ only in how many portfolios
-you can track, how often they refresh and which views are shown.</p>
-<table>
-  <thead><tr><th scope="col"></th>{% for p in plans.values() %}<th scope="col">{{ p.label }}{% if p.key == plan.key %} (yours){% endif %}</th>{% endfor %}</tr></thead>
-  <tbody>
-    <tr><th scope="row">Portfolios</th>{% for p in plans.values() %}<td>{{ p.max_portfolios }}</td>{% endfor %}</tr>
-    <tr><th scope="row">Holdings per portfolio</th>{% for p in plans.values() %}<td>{{ p.max_holdings }}</td>{% endfor %}</tr>
-    <tr><th scope="row">Refreshed</th>{% for p in plans.values() %}<td>{{ 'After every market day' if p.daily else 'Once a week' }}</td>{% endfor %}</tr>
-    <tr><th scope="row">Risk score and plain-English explanation</th>{% for p in plans.values() %}<td>Yes</td>{% endfor %}</tr>
-    <tr><th scope="row">90% range estimates</th>{% for p in plans.values() %}<td>{{ 'Yes' if p.ranges else 'No' }}</td>{% endfor %}</tr>
-    <tr><th scope="row">History and CSV download</th>{% for p in plans.values() %}<td>{{ 'Yes' if p.history else 'No' }}</td>{% endfor %}</tr>
-    <tr><th scope="row">Notices when the estimate changes</th>{% for p in plans.values() %}<td>{{ 'Yes' if p.alerts else 'No' }}</td>{% endfor %}</tr>
-  </tbody>
-</table>
-{% if plan.key == 'free' %}<p class="small">Pro is not on sale yet.</p>{% endif %}
+<p>Signed in as <strong>{{ user.email }}</strong>.</p>
 
 <h2 class="section">Change password</h2>
 <form method="post" action="/account/password/" class="card form">

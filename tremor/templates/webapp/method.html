@@ -33,7 +33,7 @@ difference either way; we keep it as a precaution.</p>
 figure the way volatility is usually quoted. The scale never changes with market conditions and is the same for
 every user, so a higher score always means a larger estimated swing. A score is a description of estimated
 swings. It is not a judgement of whether a portfolio is good or bad.</p>
-<table>
+<div class="table-wrap"><table>
   <thead><tr><th scope="col">Label</th><th scope="col">Estimated yearly volatility</th></tr></thead>
   <tbody>
   {% set ns = namespace(prev=0) %}
@@ -42,7 +42,7 @@ swings. It is not a judgement of whether a portfolio is good or bad.</p>
   {% set ns.prev = bound %}
   {% endfor %}
   </tbody>
-</table>
+</table></div>
 
 <h2 class="section">How it was tested</h2>
 {% if check %}
@@ -52,7 +52,7 @@ random portfolios of {{ check.sizes[:-1] | join(', ') }} or {{ check.sizes[-1] }
 actually did next. Test dates do not overlap.</p>
 {% for h, r in check.results.items() %}
 {% set a = r.methods[app_key] %}{% set t = r.methods['together'] %}{% set u = r.methods['unrelated'] %}
-<table>
+<div class="table-wrap"><table>
   <caption>{{ labels[h] }}: {{ r.n_portfolios | int }} random portfolios on {{ r.n_dates }} dates,
   {{ r.first | date }} to {{ r.last | date }}</caption>
   <thead><tr><th scope="col">Way of combining</th><th scope="col">Real moves inside the 90% range (target 90%)</th>
@@ -65,7 +65,7 @@ actually did next. Test dates do not overlap.</p>
     <tr><th scope="row">Ignore correlation (holdings unrelated)</th><td>{{ u.coverage90_calibrated | pct }}</td>
       <td>{{ u.coverage90_worst_year }}%</td><td>{{ u.realized_over_forecast_var | num(2) }}×</td></tr>
   </tbody>
-</table>
+</table></div>
 {% endfor %}
 <p class="small">"Real swings vs estimate" compares the average size of real swings (variance) with the average
 estimate: 1.00× is exact, above 1 means swings were larger than estimated. "Worst year" is the calendar year in
@@ -93,7 +93,6 @@ which the fewest real moves landed inside the range.</p>
 </ul>
 
 <h2 class="section">The same method for everyone</h2>
-<p>Every account, on every plan, gets the same forecasts and the same formula. Plans differ only in the number
-of portfolios, how often they refresh (weekly or daily) and which views are shown. Nothing on this site is
+<p>Every account gets the same forecasts and the same formula. Nothing on this site is
 personal advice, and nothing here is a recommendation about any investment.</p>
 {% endblock %}

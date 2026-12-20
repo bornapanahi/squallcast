@@ -1,0 +1,66 @@
+# Sends the newest daily results to the live site by hand, and keeps them on the
+# private live-bundle release that a restarted server loads. Use it once right after
+# the first deploy, or whenever the pages need restoring. The daily job already does
+# this every evening on its own.
+name: Publish to live site
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Replace the server's ledger even if it would lose history (only for repairs)"
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: write     # keeps the bundle on the private live-bundle release
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TREMOR_SITE_URL: ${{ vars.TREMOR_SITE_URL }}
+      TREMOR_PUBLISH_TOKEN: ${{ secrets.TREMOR_PUBLISH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Find the newest successful daily run
+        id: run
+        run: |
+          id=$(gh api "repos/${{ github.repository }}/actions/workflows/daily.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id')
+          if [ -z "$id" ] || [ "$id" = "null" ]; then echo "No successful daily run yet."; exit 1; fi
+          echo "Using daily run $id"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: daily-${{ steps.run.outputs.id }}
+          run-id: ${{ steps.run.outputs.id }}
+          github-token: ${{ github.token }}
+          path: .
+
+      - name: Check the pages were built for this site's address
+        # Pages built before TREMOR_SITE_URL was set point search engines at the wrong
+        # address. If so, this stops and says to run the Daily forecast workflow instead.
+        run: python -m tremor.seo built-url site_build
+
+      - name: Send it to the live site
+        run: |
+          python -m tremor.publish bundle "$RUNNER_TEMP/bundle.tar.gz"
+          python -m tremor.publish store "$RUNNER_TEMP/bundle.tar.gz"
+          if [ "${{ inputs.force }}" = "true" ]; then
+            python -m tremor.publish send --force "$RUNNER_TEMP/bundle.tar.gz"
+          else
+            python -m tremor.publish send "$RUNNER_TEMP/bundle.tar.gz"
+          fi

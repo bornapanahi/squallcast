@@ -39,13 +39,20 @@ PRICE_SOURCE = _os.environ.get("TREMOR_PRICE_SOURCE", "yahoo")
 SITE_NAME = _os.environ.get("TREMOR_SITE_NAME", "Squallcast")
 SITE_URL = _os.environ.get("TREMOR_SITE_URL", "https://example.com").rstrip("/")
 
+# Search engine ownership checks (tremor/seo.py, docs/search-console.md). Empty = not shown.
+# The meta tags are written into the built pages, so set these where the pages are built
+# (GitHub Actions variables). The HTML file is answered by the server, so set it on Render.
+GOOGLE_SITE_VERIFICATION = _os.environ.get("TREMOR_GOOGLE_SITE_VERIFICATION", "")
+BING_SITE_VERIFICATION = _os.environ.get("TREMOR_BING_SITE_VERIFICATION", "")
+GOOGLE_VERIFICATION_FILE = _os.environ.get("TREMOR_GOOGLE_VERIFICATION_FILE", "")
+
 MARKET_TZ = "America/New_York"
 
 # ------------------------------------------------ landing page and waitlist
 # Who is behind the site (shown on the About page; real names build trust on finance sites).
 FOUNDER_NAME = _os.environ.get("TREMOR_FOUNDER_NAME", "Borna")
-# Public contact address for privacy requests. Leave empty until a domain mailbox exists.
-CONTACT_EMAIL = _os.environ.get("TREMOR_CONTACT_EMAIL", "")
+# Public contact address (About page, privacy requests, footer). Swap for a domain mailbox later.
+CONTACT_EMAIL = _os.environ.get("TREMOR_CONTACT_EMAIL", "bornapanahi@gmail.com")
 
 # Waitlist signups live in their own small SQLite file, separate from prices and the ledger.
 WAITLIST_DB = Path(_os.environ.get("TREMOR_WAITLIST_DB", DATA_DIR / "waitlist.sqlite"))
@@ -58,3 +65,12 @@ SMTP_USER = _os.environ.get("TREMOR_SMTP_USER", "")
 SMTP_PASSWORD = _os.environ.get("TREMOR_SMTP_PASSWORD", "")
 MAIL_FROM = _os.environ.get("TREMOR_MAIL_FROM", "")
 OUTBOX_DIR = Path(_os.environ.get("TREMOR_OUTBOX_DIR", DATA_DIR / "outbox"))
+
+
+def sqlalchemy_url(url: str) -> str:
+    """Accept a database URL exactly as hosts print it. Neon and others give
+    postgresql://... (or postgres://...); SQLAlchemy needs the driver named."""
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
