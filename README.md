@@ -51,6 +51,7 @@ python -m tremor.ingest --days 10   # daily top-up
 | `Dockerfile`, `render.yaml`, `deploy/` | The live server on Render (setup: `docs/hosting.md`) |
 | `tests/test_publish.py`, `tests/test_postgres.py` | Publishing, backup and Postgres tests |
 | `tremor/seo.py`, `tests/test_seo.py` | Google and Bing ownership checks, live-site search checkup |
+| `tools/tiingo_coverage.py` | Checks whether Tiingo has prices for companies Yahoo is missing |
 
 ## Hosting
 
@@ -248,8 +249,9 @@ width calibrated walk-forward from past misses only. Target is 90%.
 ## Known limits of the data
 
 - **Survivorship bias, only partly fixed.** We use point-in-time index membership, but the
-  free price source has no data for about 290 delisted companies (Lehman, Bear Stearns and
-  so on). We have prices for 61% of actual index members in 2008, 87% in 2020 and 98% in
+  free price source is missing prices for 373 former and current members since 2005 (365
+  index stints with no prices at all: Bear Stearns, Merrill Lynch, Wachovia and so on; the
+  list is in `tools/coverage/missing_on_yahoo.csv`). We have prices for 61% of actual index members in 2008, 87% in 2020 and 98% in
   2026. Missing names are disproportionately the ones that blew up, so early-year results
   look somewhat calmer than reality. Fixing this needs a paid data feed.
 - **Free data quality.** Yahoo Finance is unofficial, and its terms do not cover commercial
@@ -261,6 +263,33 @@ width calibrated walk-forward from past misses only. Target is 90%.
   linear model, which we fixed with the stale-price filter. That was a data-cleaning fix,
   not parameter tuning, but every extra look at test results is a small overfitting risk.
   Future model changes should be judged on new data as it arrives (the public scorecard).
+
+## Checking Tiingo coverage of the missing companies
+
+Tiingo is the paid feed we are considering. Before paying, this checks whether it has prices
+for the companies Yahoo is missing, using Tiingo's free account.
+
+1. Create a free account at tiingo.com and copy your API token from the account's "API" page.
+2. Put the token in an environment variable for the current terminal window only. It is
+   never saved in the repository; do not paste it into any file here.
+   - Mac or Linux: `export TIINGO_API_KEY=your_token_here`
+   - Windows PowerShell: `$env:TIINGO_API_KEY="your_token_here"`
+3. Run from the repository folder:
+
+```bash
+python tools/tiingo_coverage.py --catalogue-only    # quick: Tiingo's public symbol list, no key used
+python tools/tiingo_coverage.py --max-requests 45   # about 1 hour: a sample spread across the years
+python tools/tiingo_coverage.py                     # everything: about 8 hours, leave it overnight
+```
+
+The free account allows 50 requests an hour, so the script waits 75 seconds between tickers.
+Answers are cached in `data/tiingo_cache/`, so it can be stopped with Ctrl+C and re-run to
+continue. The result goes to `reports/tiingo_coverage.txt` (counts only, no Tiingo prices):
+how many missing stints Tiingo fills, and the estimated share of index members with prices
+in each year once Tiingo is added. `tools/build_missing_list.py` rebuilds the list of missing
+companies from Yahoo (`tools/coverage/`).
+
+The free account is for personal, internal use only. Its data must not be shown on the site.
 
 ## Data sources
 
