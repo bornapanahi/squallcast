@@ -101,7 +101,9 @@ def engine(url: str | None = None) -> sa.Engine:
         if url.startswith("sqlite:///"):
             from pathlib import Path
             Path(url[len("sqlite:///"):]).parent.mkdir(parents=True, exist_ok=True)
-        eng = sa.create_engine(url)
+        # pool_pre_ping: a free Neon database sleeps after 5 idle minutes and drops
+        # open connections, so check each pooled connection before reusing it.
+        eng = sa.create_engine(url, pool_pre_ping=True)
         if eng.dialect.name == "sqlite":
             @sa.event.listens_for(eng, "connect")
             def _pragmas(dbapi_con, _):            # SQLite needs these switched on per connection

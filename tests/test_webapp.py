@@ -475,3 +475,11 @@ def test_explanations_read_sensibly(world):
     assert "no diversification effect" in explain.diversification(one)[0]
     assert explain.change_words(0.0205, 0.02) == "little changed"
     assert explain.change_words(0.03, 0.02) == "up about 50%"
+
+
+def test_app_engine_checks_connections_before_reuse(tmp_path):
+    # A sleeping free Postgres drops idle connections; reusing one unchecked would
+    # fail the first request after every quiet spell.
+    from tremor.webapp import store
+    eng = store.engine(f"sqlite:///{tmp_path / 'ping.sqlite'}")
+    assert eng.pool._pre_ping
